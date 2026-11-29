@@ -19,6 +19,7 @@ matplotlib>=3.7         # (3.11.2) vẽ hình
 ipython>=8.0            # (9.17.1) display/Markdown
 ipykernel>=6.0          # (7.4.0) kernel để VSCode/Jupyter chạy notebook trong .venv
 lightgbm>=4.0           # (4.7.0) learner `gbm` trong ml_scenario/learners.py
+stochtree>=0.4          # (0.4.5) BCF trong ml_scenario: stochtree.BCFModel (Hahn, Murray & Carvalho 2020)
 
 # ---- Pipeline P01–P09 (README tạm chưa cập nhật phần này) ----
 pyarrow>=14.0           # (25.0.1) đọc/ghi parquet

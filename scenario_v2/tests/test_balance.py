@@ -40,3 +40,25 @@ def test_diagnostics_keys():
     d = balance.diagnostics(a, balance.apply(a, e, "trim"), covs, omitted=covs)
     assert 0 < d["ess_ratio"] <= 1 and d["trim_drop"] > 0
     assert d["max_abs_smd_after"] < d["max_abs_smd_before"]
+
+
+def test_method_thresholds_in_name():
+    rng = np.random.default_rng(0)
+    e = rng.uniform(0.001, 0.999, 1000)
+    a = rng.binomial(1, e)
+    assert np.array_equal(balance.apply(a, e, "trim:0.01")["keep"], (e >= 0.01) & (e <= 0.99))
+    assert balance.apply(a, e, "clip_ps:0.1")["e"].min() >= 0.1
+    assert np.array_equal(balance.apply(a, e, "trim:0.05")["keep"], balance.apply(a, e, "trim")["keep"])
+
+
+def test_diagnostics_e_outside_and_empty_arm():
+    a = np.r_[np.ones(8, int), np.zeros(2, int)]
+    e = np.r_[np.full(8, 0.97), np.full(2, 0.5)]
+    covs = pd.DataFrame({"x": np.arange(10.0)})
+    d = balance.diagnostics(a, balance.apply(a, e, "none"), covs)
+    assert d["e_outside"] == 0.8
+    # một nhóm chỉ có 1 quan sát (overlap cực kém): SMD không xác định, chẩn đoán không được làm hỏng cả rep
+    a1 = np.r_[np.ones(9, int), 0]
+    assert np.isnan(balance.smd(np.arange(10.0), a1))
+    d = balance.diagnostics(a1, balance.apply(a1, None, "none"), covs)
+    assert np.isnan(d["max_abs_smd_before"]) and np.isnan(d["e_outside"])

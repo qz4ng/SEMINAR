@@ -226,6 +226,15 @@ def cell_counts(df: pd.DataFrame, scenario: str, analysis: str) -> pd.DataFrame:
             .reindex(index=[0, 1], columns=list(levels), fill_value=0))
 
 
+def variant(base: str, **changes) -> str:
+    """Đăng ký (trong tiến trình hiện tại) kịch bản giống base nhưng đổi vài tham số, vd x3=(.5, .5, rho)
+    để quét rho; trả về tên. Không dùng trong vòng Monte Carlo song song: tiến trình con không có tên này."""
+    name = base + "__" + ",".join(f"{k}={v}" for k, v in sorted(changes.items()))
+    SCENARIOS.setdefault(name, {**SCENARIOS[base], **changes})
+    _ANALYSES.setdefault(name, _ANALYSES[base])
+    return name
+
+
 def list_scenarios(names=None) -> pd.DataFrame:
     names = list(SCENARIOS) if names is None else names
     rows = []

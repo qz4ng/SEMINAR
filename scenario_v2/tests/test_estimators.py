@@ -95,3 +95,13 @@ def test_ps_at_boundary_is_failure_not_clip():
     rows = {r["estimator"]: r["status"] for r in estimate_all(a, y, X, nu, ["iptw", "aipw", "ow"])}
     assert rows["iptw"] == rows["aipw"] == "ps_at_boundary"
     assert rows["ow"] == "ok"
+
+
+def test_iptw_plugin_same_estimate_plugin_se():
+    a, y, X, *_ = _data()
+    nu = _glm(a, y, X)
+    est, se = ESTIMATORS["iptw"](a, y, X, nu)
+    est_p, se_p = ESTIMATORS["iptw_plugin"](a, y, X, nu)
+    assert est_p == pytest.approx(est, rel=1e-12)
+    assert np.isfinite(se_p) and se_p != pytest.approx(se, rel=1e-6)
+    assert se_p == pytest.approx(ESTIMATORS["iptw"](a, y, X, {**nu, "parametric": False})[1], rel=1e-12)

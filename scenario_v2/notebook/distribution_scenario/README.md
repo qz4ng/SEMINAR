@@ -23,7 +23,7 @@ DGP và kịch bản: `scenario_v2/simulate/distribution.py`.
 
 Quy ước $N(\mu;\sigma^2)$ với $\sigma^2$ là phương sai. $\gamma_0$ hiệu chỉnh để $P(A=1)=0.5$ (ở nhóm vị trí: hiệu chỉnh một lần ở $\mu_2=0$ rồi giữ nguyên).
 
-**Estimator:** naive, OLS, IPTW (Hájek), IPTW Horvitz-Thompson, AIPW, overlap weighting (ATO), matching 1-NN theo logit PS; thêm IPTW/AIPW sau `trim` và `clip_ps` (ngưỡng 0.05).
+**Estimator:** naive, OLS, IPTW (Hájek), IPTW Horvitz-Thompson, AIPW, overlap weighting (ATO), matching 1-NN theo logit PS; thêm OLS/IPTW/AIPW sau `trim` và `clip_ps` (ngưỡng 0.01, 0.05, 0.1; biến `TREATS` trong notebook).
 
 **Chỉ số:** bias, MC-SE, SD, SE/SD, RMSE, coverage CI 95%, độ rộng CI, tỉ lệ lỗi, ESS/n, trọng số lớn nhất, $\hat e$ min/max, tỉ lệ bị trim, |SMD| trước/sau.
 

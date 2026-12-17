@@ -84,10 +84,11 @@ scenario_v2/
 │   └── naive.py  ols.py  ra.py  iptw.py (Hájek + HT)  aipw.py  ow.py  matching.py
 ├── balance/
 │   ├── check.py               # ← "check_balance.py": SMD, VR, ESS, diagnostics() từng rep, role_diagnostics()
-│   ├── methods.py             # apply(a, e, method): none, trim, clip_ps, winsorize
+│   ├── methods.py             # apply(a, e, method): none, trim, clip_ps, winsorize; ngưỡng ghi trong tên: "trim:0.01"
 │   └── rebalance.py           # ← "balance.py": áp method → bảng balance trước/sau
 ├── metrics.py                 # (bổ sung) summarize(): bias, SD, SE/SD, RMSE, coverage, MC-SE, tỉ lệ lỗi
-├── plots.py                   # (bổ sung) love plot, overlap PS, metric theo n, boxplot
+├── plots.py                   # (bổ sung) mọi hình của notebook: lưới chỉ số, boxplot, heatmap, overlap PS, love plot, DAG...
+├── explore.py                 # (bổ sung) phân tích ngoài MC: one_sample, large_sample, fwl, ols_weight, diagnostics_mc
 ├── notebook/                  # nơi chạy: mỗi kịch bản lớn một thư mục con, bên trong là các notebook nhỏ
 │   ├── baseline.ipynb
 │   ├── distribution_scenario/
@@ -169,7 +170,7 @@ def device_for(rep: int) -> str:
 - Mỗi rep có seed riêng, nên rep thứ r luôn ra cùng dữ liệu, bất kể n_jobs, số GPU hay thứ tự chạy.
 - **Không** đặt vào config:
   - γ, β, τ: để trong `simulate/<nhóm>.py`;
-  - ngưỡng trim: là mặc định trong chữ ký hàm `balance/methods.py`;
+  - ngưỡng trim: là mặc định trong chữ ký hàm `balance/methods.py` (0.05); mức khác ghi thẳng trong tên balance của `PLAN`, ví dụ `"trim:0.01"`, `"clip_ps:0.1"`;
   - lưới siêu tham số: để trong `learners/spaces.py`.
 - Mỗi notebook ghi `results/<nhóm>/metadata_<notebook>.json` gồm config, kịch bản, learner, `PLAN`, phiên bản thư viện và số GPU (không có git commit: trên Kaggle không có repo).
 
@@ -296,6 +297,7 @@ Mỗi file là một phương pháp và chỉ chứa công thức, **không fit 
 | `ols.py` | a, y, X | hệ số của A trong Y ~ 1 + A + X | HC1 |
 | `ra.py` | nu.mu0_hat, nu.mu1_hat (+ X khi glm) | mean(μ̂1 − μ̂0) | IF; có hiệu chỉnh khi glm (`est_ra` trong `ols_unfavorable.ipynb`) |
 | `iptw.py` | a, y, nu.e_hat, w | Hájek (`iptw`) và Horvitz-Thompson (`iptw_ht`) | IF; Hájek hiệu chỉnh PS khi learner glm và balance `none` |
+| `iptw.py` | như trên | `iptw_plugin`: cùng ước lượng Hájek | luôn plug-in IF (không hiệu chỉnh PS), để so với `iptw` |
 | `aipw.py` | a, y, nu (cả 3) | mean(ψ) | sd(ψ)/√n |
 | `ow.py` | a, y, nu.e_hat | Hájek với trọng số overlap; đích là **ATO** | IF |
 | `matching.py` | a, y, nu.e_hat | 1-NN theo logit e, có caliper | hiện chưa có SE, cần ghi rõ trong báo cáo |
@@ -333,7 +335,15 @@ Mỗi file là một phương pháp và chỉ chứa công thức, **không fit 
 ### 3.8 `metrics.py` và `plots.py` (bổ sung)
 
 - **`metrics.summarize(raw)`** lấy từ `summarize_mc` của `variable_type.ipynb`, bản đầy đủ nhất hiện có. Các chỉ số: bias, MC-SE của bias, SD thực nghiệm, SE trung bình, SE/SD, RMSE, coverage, MC-SE của coverage, độ rộng CI, tỉ lệ lỗi. Nhóm theo `(scenario, n, learner, balance, estimator)`.
-- **`plots.py`** gồm `metric_vs_n`, `box_estimates`, `heatmap`, `love_plot`, `ps_overlap`, `draw_dag`, `style_n_axis`, `save_fig`. Dùng chung một style để hình trong báo cáo đồng bộ. Mỗi hàm nhận DataFrame và trả `fig`; notebook gọi `save_fig` để ghi vào `results/<nhóm>/figures/`.
+- **`metrics.ratio_table(summary, key, num, den, metrics=("rmse",))`**: tỉ số chỉ số (mặc định RMSE) của các phân tích `num` so với `den` (ví dụ S3/S2, IPTW/OLS) theo từng n.
+- **`plots.py`**: mọi hình mà các notebook cũ vẽ, dùng chung một style (`apply_style`), màu và marker cố định theo estimator/phân tích (`style`, `label`), nên cùng một estimator có cùng màu ở mọi hình. Mỗi hàm trả `fig`.
+  - Kết quả MC: `metric_grid` (chỉ số theo n, lưới hàng/cột, dải MC-SE, đường giới hạn mẫu lớn), `dot_grid` (so sánh phân tích tại từng n), `box_grid`, `hist_grid`, `heatmap`, `heatmap_grid`, `dumbbell`, `grouped_bars`, `quadrant`.
+  - Một mẫu: `ps_overlap`, `ps_grid`, `ps_lines`, `overview_grid`, `dist_by_group`, `weighted_density`, `love_plot`, `love_grid`, `smd_dots`, `forest`, `forest_grid`, `role_scatter`, `draw_dag`, `dag_grid`.
+  - `metric_grid`/`dot_grid` báo lỗi nếu một điểm vẽ có nhiều dòng (ví dụ quên lọc learner), thay vì nối thành đường zigzag.
+  - Notebook gọi `show(fig, tên)` (khai báo ở ô cấu hình): ghi `results/<nhóm>/figures/<notebook>_<tên>.png` bằng `save_fig` rồi hiển thị.
+- **`explore.py`**: phần phân tích không phải Monte Carlo, dùng ở mục 4 và các hình cơ chế của notebook: `one_sample` (một mẫu: ê, balance, ước lượng), `large_sample` (giới hạn mẫu lớn, `N_LARGE` = 200 000), `fwl` (σ_res, SD(Ã)), `ols_weight` (trọng số ngầm của OLS), `diagnostics_mc` (chẩn đoán overlap trung bình qua R rep, không ước lượng).
+- **`balance.smd`** trả `NaN` khi một nhóm có ít hơn 2 quan sát (overlap cực kém ở n nhỏ); `diagnostics` có thêm `e_outside` = tỉ lệ ê ngoài [0.05, 0.95].
+- **`simulate.variable.variant(name, x3=(γ3, β3, ρ))`**: tạo kịch bản biến thể (quét ρ ở `add_variable`) mà không thêm vào danh sách kịch bản cố định.
 
 ### 3.9 `notebook/`: nơi chạy
 

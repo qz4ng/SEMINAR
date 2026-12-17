@@ -4,6 +4,7 @@ iptw.py - Inverse probability of treatment weighting.
 estimate     Hájek (trọng số chuẩn hóa). SE từ IF; khi e từ logit tham số (glm, không cân bằng lại) IF được
              hiệu chỉnh cho việc ước lượng PS (bản của variable_scenario), ngược lại dùng IF plug-in.
 estimate_ht  Horvitz-Thompson (không chuẩn hóa), SE IF plug-in.
+estimate_plugin  Hájek như estimate nhưng luôn dùng SE plug-in (coi PS là đã biết), để so với SE hiệu chỉnh.
 w (nếu có) là trọng số đã cân bằng lại (winsorize) thay cho 1/e, 1/(1-e).
 """
 
@@ -30,6 +31,10 @@ def estimate(a, y, X, nu, w=None):
         information = (X * (e * (1 - e))[:, None]).T @ X / n
         psi = psi + (X * (a - e)[:, None]) @ np.linalg.solve(information, a1 - a0)
     return est, se_from_if(psi)
+
+
+def estimate_plugin(a, y, X, nu, w=None):
+    return estimate(a, y, X, {**nu, "parametric": False}, w)
 
 
 def estimate_ht(a, y, X, nu, w=None):

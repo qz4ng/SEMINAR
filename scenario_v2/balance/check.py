@@ -32,7 +32,9 @@ def smd(x, a, w=None) -> float:
     (mean1_w - mean0_w) / mẫu số. Mẫu số tính trước khi gán trọng số để so sánh được trước/sau:
     biến nhị phân dùng sqrt((p1(1-p1) + p0(1-p0))/2) theo tỉ lệ từng nhóm, biến liên tục dùng sqrt((v1 + v0)/2).
     """
-    x = np.asarray(x, float)
+    x, a = np.asarray(x, float), np.asarray(a)
+    if min((a == 1).sum(), (a == 0).sum()) < 2:
+        return np.nan   # một nhóm rỗng hoặc chỉ 1 quan sát (overlap cực kém, n nhỏ): SMD không xác định
     w = np.ones(len(x)) if w is None else np.asarray(w, float)
     m1 = np.average(x[a == 1], weights=w[a == 1])
     m0 = np.average(x[a == 0], weights=w[a == 0])
@@ -77,22 +79,29 @@ def ess(w) -> float:
     return float(w.sum() ** 2 / (w @ w))
 
 
+E_CUT = 0.05   # ngưỡng 'ê cực đoan' của e_outside và vùng tô xám trong plots.ps_overlap
+
+
 def _max_abs_smd(covs, a, w=None) -> float:
     if covs is None or covs.shape[1] == 0:
         return np.nan
-    return float(max(abs(smd(covs[c].to_numpy(float), a, w)) for c in covs))
+    v = np.abs([smd(covs[c].to_numpy(float), a, w) for c in covs])
+    return float(np.nanmax(v)) if (~np.isnan(v)).any() else np.nan
 
 
 def diagnostics(a, b: dict, covs: pd.DataFrame, omitted: pd.DataFrame | None = None) -> dict:
     """
     Chẩn đoán một rep sau balance.apply (b): tỉ lệ treated, e min/max, trọng số lớn nhất, ESS/n (n gốc),
-    tỉ lệ bị trim, max |SMD| trước và sau gán trọng số, max |SMD| sau gán trọng số của biến bị bỏ (omitted).
+    tỉ lệ bị trim, tỉ lệ ê (sau balance, toàn mẫu) ngoài [0.05, 0.95], max |SMD| trước và sau gán trọng số,
+    max |SMD| sau gán trọng số của biến bị bỏ (omitted).
     """
     out = {"treated_rate": float(a.mean()), "max_abs_smd_before": _max_abs_smd(covs, a),
-           "e_min": np.nan, "e_max": np.nan, "max_weight": np.nan, "ess_ratio": np.nan, "trim_drop": 0.0,
+           "e_min": np.nan, "e_max": np.nan, "e_outside": np.nan, "max_weight": np.nan, "ess_ratio": np.nan,
+           "trim_drop": 0.0,
            "max_abs_smd_after": np.nan, "omitted_smd_after": np.nan}
     if b["e"] is None:
         return out
+    out["e_outside"] = float(np.mean((b["e"] < E_CUT) | (b["e"] > 1 - E_CUT)))
     k = np.ones(len(a), bool) if b["keep"] is None else b["keep"]
     ak, ek = a[k], b["e"][k]
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):

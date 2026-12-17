@@ -20,10 +20,10 @@ except ImportError:  # statsmodels bản mới có thể bỏ lớp này
 
 ESTIMATORS = {
     "naive": naive.estimate, "ols": ols.estimate, "ra": ra.estimate,
-    "iptw": iptw.estimate, "iptw_ht": iptw.estimate_ht, "aipw": aipw.estimate,
+    "iptw": iptw.estimate, "iptw_ht": iptw.estimate_ht, "iptw_plugin": iptw.estimate_plugin, "aipw": aipw.estimate,
     "ow": ow.estimate, "matching": matching.estimate,
 }
-NEEDS = {"naive": (), "ols": (), "ra": ("mu",), "iptw": ("e",), "iptw_ht": ("e",), "aipw": ("e", "mu"),
+NEEDS = {"naive": (), "ols": (), "ra": ("mu",), "iptw": ("e",), "iptw_ht": ("e",), "iptw_plugin": ("e",), "aipw": ("e", "mu"),
          "ow": ("e",), "matching": ("e",)}
 ESTIMAND = {m: ("ATO" if m == "ow" else "ATE") for m in ESTIMATORS}
 FAILURES = (ValueError, ZeroDivisionError, np.linalg.LinAlgError, PerfectSeparationError)

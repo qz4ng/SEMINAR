@@ -24,7 +24,7 @@ DGP, kịch bản, chiến lược, quét tham số và các hàm DAG (`classify
 
 Ý nghĩa từng tham số: `role.PARAM_DOC`. Hiệu ứng tổng $\tau_d+a_mb_m=2$ ở mọi kịch bản.
 
-**Estimator:** naive, OLS, IPTW (Hájek; SE hiệu chỉnh việc ước lượng PS bằng M-estimation khi learner là glm), AIPW.
+**Estimator:** naive, OLS, IPTW (Hájek; SE hiệu chỉnh việc ước lượng PS bằng M-estimation khi learner là glm), AIPW; thêm `iptw_plugin` (cùng ước lượng IPTW, SE plug-in không hiệu chỉnh PS) để thấy phần hiệu chỉnh SE thay đổi coverage thế nào.
 
 ## SE của IPTW có hiệu chỉnh PS
 

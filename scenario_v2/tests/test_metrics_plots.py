@@ -4,6 +4,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import pytest
 
 from scenario_v2 import balance, config, metrics, plots
 from scenario_v2.simulate import role
@@ -38,18 +39,55 @@ def test_true_value():
     assert np.isclose(metrics.true_value(df, "ATO", None, 0), (0.09 * 1 + 0.25 * 2 + 0.09 * 3) / 0.43)
 
 
+def test_ratio_table():
+    s = metrics.summarize(_raw())
+    rt = metrics.ratio_table(s, "estimator", ["aipw", "naive"], "ols").set_index(["n", "estimator"])
+    t = s.set_index(["n", "estimator"])
+    assert set(rt.index.get_level_values("estimator")) == {"aipw", "naive"}
+    assert np.isclose(rt.loc[(800, "aipw"), "rmse_ratio"], t.loc[(800, "aipw"), "rmse"] / t.loc[(800, "ols"), "rmse"])
+
+
 def test_plots_render_and_save(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
     plots.apply_style()
-    s = metrics.summarize(_raw())
-    figs = [plots.metric_vs_n(s, "coverage", R=50), plots.box_estimates(_raw()),
-            plots.heatmap(s.pivot_table(index="n", columns="estimator", values="bias"), "bias")]
+    raw = _raw()
+    s = metrics.summarize(raw)
+    limits = pd.DataFrame({"estimator": ["ols"], "value": [0.1]})
+    marks = pd.DataFrame({"estimator": ["ols", "aipw"], "n": [200, 800], "value": [0.0, 0.05]})
+    figs = [plots.metric_grid(s, R=50, limits=limits),
+            plots.metric_grid(s, metrics="rmse", col="estimator", marks=marks),
+            plots.dot_grid(s, y="n", metrics=("bias", "coverage"), marks=marks.assign(n=[200, 800])),
+            plots.box_grid(raw, x="n", hue="estimator"),
+            plots.box_grid(raw, x="estimator", hue="estimator", facet="n", centered=False, lines={200: [(2.5, "mốc")]}),
+            plots.hist_grid(raw),
+            plots.heatmap(s.pivot_table(index="n", columns="estimator", values="bias"), "bias"),
+            plots.heatmap_grid(s, "rmse", index="estimator", columns="n", panel="analysis", log=True)]
     rng = np.random.default_rng(1)
     x = rng.normal(size=300)
     e = 1 / (1 + np.exp(-x))
     a = rng.binomial(1, e)
     b, table = balance.rebalance(a, e, pd.DataFrame({"x": x, "z": rng.normal(size=300)}))
-    figs += [plots.love_plot(table), plots.ps_overlap(a, e), plots.draw_dag(role.dag("all"))]
+    df = pd.DataFrame({"X2": x, "A": a, "e": e})
+    est = pd.DataFrame({"estimator": ["ols", "ow"], "est": [2.0, 2.1], "se": [0.1, 0.2], "truth": [2.0, 2.05]})
+    two = pd.DataFrame({"k": ["u", "v"], "a": [0.3, 0.2], "b": [0.05, 0.01], "g": ["p", "q"]})
+    figs += [plots.love_plot(table), plots.love_grid({"t1": table, "t2": table}), plots.ps_overlap(a, e),
+             plots.ps_grid({(1, "c"): (a, e), (2, "c"): (a, None)}, rows=[1, 2], cols=["c"]),
+             plots.ps_lines({"p": e, "q": 1 - e}), plots.overview_grid({"p": df, "q": df}),
+             plots.dist_by_group(x, a), plots.weighted_density(x, {"tổng thể": None, "w": e}),
+             plots.smd_dots(table[["smd_before", "smd_after"]], before="smd_before"),
+             plots.forest(est, truth=2.0), plots.forest_grid({"p": est, "q": est}, truth=2.0),
+             plots.dumbbell(two, "k", "a", "b", ref=0.1), plots.quadrant(two, "a", "b", "k", xcut=0.25),
+             plots.grouped_bars(two, x="k", hue="g", value="a"),
+             plots.role_scatter(balance.role_diagnostics(role.generate("all", 500, 0), role.observed("all")),
+                                role.classify_roles(role.edges("all"))),
+             plots.draw_dag(role.dag("all")), plots.dag_grid({"a": role.dag("confounder"), "b": role.dag("all")})]
     for i, fig in enumerate(figs):
         assert plots.save_fig(fig, "g", f"f{i}").exists()
         plt.close(fig)
+
+
+def test_grid_rejects_ambiguous_points():
+    """Hai learner chung một điểm (n, estimator) mà không tách hàng/cột thì báo lỗi thay vì vẽ đường zigzag."""
+    raw = pd.concat([_raw(), _raw().assign(learner="rf")])
+    with pytest.raises(ValueError):
+        plots.metric_grid(metrics.summarize(raw))

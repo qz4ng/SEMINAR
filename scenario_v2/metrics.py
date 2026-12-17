@@ -16,7 +16,7 @@ import pandas as pd
 from . import config
 
 KEYS = ["scenario", "n", "analysis", "learner", "balance", "estimator"]
-DIAG = ["treated_rate", "e_min", "e_max", "max_weight", "ess_ratio", "trim_drop",
+DIAG = ["treated_rate", "e_min", "e_max", "e_outside", "max_weight", "ess_ratio", "trim_drop",
         "max_abs_smd_before", "max_abs_smd_after", "omitted_smd_after", "min_cell_count", "empty_cell"]
 
 
@@ -58,6 +58,21 @@ def summarize(raw: pd.DataFrame, by=None) -> pd.DataFrame:
         )
         out.append(row)
     return pd.DataFrame(out)
+
+
+def ratio_table(summary: pd.DataFrame, key: str, num, den, metrics=("rmse",)) -> pd.DataFrame:
+    """
+    metric(num) / metric(den) khi mọi khóa khác giống nhau, ra cột <metric>_ratio.
+    Ví dụ RMSE(iptw)/RMSE(ols): key="estimator", num=["iptw", "aipw"], den="ols";
+    SD(S3)/SD(S2): key="analysis", num="S3", den="S2", metrics=("emp_sd", "rmse").
+    """
+    num = [num] if isinstance(num, str) else list(num)
+    on = [c for c in KEYS if c in summary and c != key]
+    base = summary[summary[key] == den].set_index(on)[list(metrics)].add_suffix("_den")
+    out = summary[summary[key].isin(num)].join(base, on=on)
+    for m in metrics:
+        out[f"{m}_ratio"] = out[m] / out[f"{m}_den"]
+    return out[on + [key] + [f"{m}_ratio" for m in metrics]].reset_index(drop=True)
 
 
 def failure_table(raw: pd.DataFrame, by=None) -> pd.DataFrame:

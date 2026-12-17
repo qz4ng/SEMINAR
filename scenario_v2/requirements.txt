@@ -1,0 +1,12 @@
+# scenario_v2/requirements.txt: thư viện cho module scenario_v2 (local + Kaggle 2×T4)
+numpy>=1.24            # mảng, SeedSequence (config.seed_for)
+pandas>=2.0            # DataFrame dữ liệu và kết quả
+pyarrow>=14.0          # đọc/ghi parquet trong data/ và results/
+scipy>=1.10            # phân vị chuẩn (ngưỡng binned trong simulate/variable.py)
+statsmodels>=0.14      # learner glm: Logit, PerfectSeparationWarning -> FitFailure
+scikit-learn>=1.3      # lasso (LogisticRegressionCV, LassoCV), rf (RandomForest*, CPU), StratifiedKFold, ParameterSampler, stacking (sl)
+xgboost>=2.0           # learner gbm (XGBClassifier/XGBRegressor), GPU qua device="cuda:k"
+torch>=2.0             # learner mlp trên GPU; config.py đếm số GPU
+joblib>=1.3            # chạy song song các rep trong notebook
+matplotlib>=3.7        # plots.py
+pytest>=7.0            # tests/

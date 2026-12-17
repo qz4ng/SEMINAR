@@ -362,17 +362,14 @@ Mỗi kịch bản lớn là một thư mục con trong `notebook/`, bên trong 
 
 Mỗi thư mục con có một `README.md`, lấy từ README hiện có của nhóm đó. README mô tả kịch bản lớn và liệt kê các notebook nhỏ. Kết quả vẫn ghi ra `results/<nhóm>/` ở gốc, không nằm trong thư mục notebook.
 
-**Thứ tự các ô trong mỗi notebook:**
+**Thứ tự các ô trong mỗi notebook:** giữ đúng trình tự mục và các ô markdown mô tả của notebook cũ tương ứng (tiêu đề, công thức DGP, câu hỏi, kỳ vọng, cơ chế). Chỉ các ô code đổi sang gọi hàm của `scenario_v2`; chỗ markdown cũ nhắc tên hàm, tên file hay đường dẫn cũ được sửa cho khớp. Bảng và hình dùng nhãn đọc được như bản cũ (ví dụ "1. var=1 (baseline)"), không dùng mã kịch bản trần. Ngoài ra:
 
-1. Import (chạy được cả local lẫn Kaggle).
-2. *Markdown:* mô hình sinh dữ liệu (công thức), đích ước lượng, các estimator và learner sẽ chạy, công thức metric.
-3. Sinh dữ liệu: `simulate.base.write(sim, scenario, n, R)` → `data/<nhóm>/`. `KEEP_DATA = False` thì sinh ngay trước khi dùng và xóa sau khi có raw.
-4. Vòng Monte Carlo → `results/<nhóm>/raw/` và `params/`.
-5. `metrics.summarize` → `summary_<notebook>.csv`, `failures_<notebook>.csv`, `metadata_<notebook>.json`.
-6. Vẽ → `figures/`.
-7. *Markdown:* nhận xét, chỉ viết sau khi đã có kết quả.
+1. Ô import (chạy được cả local lẫn Kaggle) và ô cài đặt (`N_GRID`, `R`, `LEARNERS`, `PLAN`, `KEEP_DATA`, `show`) thay cho ô tham số của bản cũ.
+2. Vòng Monte Carlo (`one_rep`, `run`) đặt ở vị trí Monte Carlo của bản cũ; dữ liệu sinh bằng `simulate.base.write` ngay trong `run`.
+3. Ô nhận xét và kết luận của bản cũ giữ tiêu đề (và dòng **Kỳ vọng** viết trước khi chạy), nội dung để "viết sau khi chạy", vì số liệu cũ không còn đúng khi seed và cách tính đã thống nhất.
+4. Cuối notebook có mục **Phụ lục**: mô tả estimator, SE, chỉ số Monte Carlo, cách tái lập; ô lưu `summary_<notebook>.csv`, `failures_<notebook>.csv`, `metadata_<notebook>.json`; hình so sánh learner (chỉ vẽ khi có hơn một learner).
 
-**Vòng Monte Carlo trong notebook** (ô "5. Monte Carlo", giống nhau ở mọi notebook, chỉ gọi hàm từ module):
+**Vòng Monte Carlo trong notebook** (giống nhau ở mọi notebook, chỉ gọi hàm từ module):
 
 ```python
 def one_rep(df, scenario, n, rep):

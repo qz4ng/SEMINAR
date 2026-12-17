@@ -102,6 +102,8 @@ def diagnostics_mc(sim, scenarios, n: int, R: int, learner: str = "glm") -> pd.D
                 for c in t.index:
                     row[f"smd_before_{c}"] = abs(float(t.loc[c, "smd_before"]))
                     row[f"smd_after_{c}"] = abs(float(t.loc[c, "smd_after"]))
+                    row[f"vr_after_{c}"] = float(t.loc[c, "vr_after"])
+                    row[f"balanced_{c}"] = float(t.loc[c, "balanced_after"])   # trung bình = tỉ lệ rep cân bằng
             rows.append(row)
     return pd.DataFrame(rows).groupby("scenario", sort=False).mean(numeric_only=True).reset_index()
 

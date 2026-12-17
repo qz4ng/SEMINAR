@@ -31,7 +31,7 @@ Quy ước $N(\mu;\sigma^2)$ với $\sigma^2$ là phương sai. $\gamma_0$ hiệ
 
 1. **Local:** mở notebook từ bất kỳ thư mục nào bên trong `ra_causal/`; ô đầu tự tìm `scenario_v2/`. Chạy thử nhanh với `R=20` (biến môi trường, đặt trước khi mở kernel).
 2. **Kaggle:** bật Settings → Internet: On. Ô đầu tự clone branch `scenario_v2` của GitHub vào `/tmp/SEMINAR` (hoặc dùng Dataset chứa `scenario_v2/` nếu đã gắn). Chỉ cần GPU T4×2 khi `LEARNERS` có `gbm`/`mlp`. `data/` và `results/` được ghi vào `/kaggle/working`. Nếu thiếu thư viện: `pip install -r /tmp/SEMINAR/scenario_v2/requirements.txt`.
-3. Ô cài đặt của mỗi notebook có `LEARNERS` (mặc định `["glm"]`; thêm `"lasso", "rf", "gbm", "mlp", "sl", "oracle"`), `PLAN` (balance → estimator) và `KEEP_DATA`. Ô này in dung lượng `data/` ước tính trước khi sinh dữ liệu.
+3. Ô cài đặt của mỗi notebook có `LEARNERS` (mặc định `["glm"]`; thêm `"lasso", "rf", "gbm", "mlp", "sl", "oracle"`), `PLAN` (balance → estimator) và `KEEP_DATA`.
 4. Chạy lại notebook sẽ bỏ qua các (kịch bản, n) đã có raw đủ learner/balance/estimator và đủ R rep. Muốn chạy lại từ đầu: xóa `results/<nhóm>/raw/<kịch bản>_n<n>.parquet`.
 
 Kết quả: `results/<nhóm>/raw/`, `params/`, `summary_<notebook>.csv`, `failures_<notebook>.csv`, `metadata_<notebook>.json`, `figures/`.

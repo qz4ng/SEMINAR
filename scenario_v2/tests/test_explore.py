@@ -44,7 +44,8 @@ def test_diagnostics_mc():
     s = distribution.location(0, 0.5)
     d = explore.diagnostics_mc(distribution, [s], 300, 3)
     assert list(d.scenario) == [s] and d.ps_failed.iloc[0] == 0
-    assert 0 < d.ess_ratio.iloc[0] <= 1 and {"smd_before_X2", "smd_after_X2"} <= set(d)
+    assert 0 < d.ess_ratio.iloc[0] <= 1 and {"smd_before_X2", "smd_after_X2", "vr_after_X2"} <= set(d)
+    assert 0 <= d.balanced_X2.iloc[0] <= 1
 
 
 def test_variable_variant():

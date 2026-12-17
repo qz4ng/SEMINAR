@@ -86,6 +86,16 @@ def test_plots_render_and_save(tmp_path, monkeypatch):
         plt.close(fig)
 
 
+def test_save_fig_wraps_long_title(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
+    fig, _ = plt.subplots(figsize=(6.4, 3))
+    fig.suptitle("tiêu đề " * 20 + "\ndòng hai")
+    plots.save_fig(fig, "g", "t")
+    lines = fig._suptitle.get_text().split("\n")
+    assert len(lines) > 2 and lines[-1] == "dòng hai" and max(map(len, lines)) <= 64
+    plt.close(fig)
+
+
 def test_grid_rejects_ambiguous_points():
     """Hai learner chung một điểm (n, estimator) mà không tách hàng/cột thì báo lỗi thay vì vẽ đường zigzag."""
     raw = pd.concat([_raw(), _raw().assign(learner="rf")])

@@ -140,6 +140,9 @@ def _subplots(*args, **kw):
 
 
 def save_fig(fig, group: str, name: str):
+    t = fig._suptitle   # tiêu đề dài thì xuống dòng (≈10 ký tự/inch), để không kéo rộng hình một cột
+    if t is not None:
+        t.set_text("\n".join(textwrap.fill(line, int(fig.get_figwidth() * 10)) for line in t.get_text().split("\n")))
     path = config.RESULTS_DIR / group / "figures" / f"{name}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, bbox_inches="tight")
@@ -198,7 +201,9 @@ def _ref(ax, value, vertical=False):
 
 def _legend(fig, handles, ncol=None):
     if handles:
-        fig.legend(handles=handles, loc="outside lower center", ncol=ncol or min(len(handles), 7))
+        # hình một cột khá hẹp: số cột chú thích theo nhãn dài nhất, để chú thích không kéo rộng hình
+        fit = int(fig.get_figwidth() * 11 // (max(len(h.get_label()) for h in handles) + 6))
+        fig.legend(handles=handles, loc="outside lower center", ncol=max(1, min(ncol or 7, len(handles), fit)))
 
 
 def _title(fig, title):
@@ -236,11 +241,16 @@ def _unique(d, keys):
         raise ValueError(f"Nhiều dòng cho cùng một điểm {keys}: lọc thêm (learner, balance, analysis...) hoặc dùng row/col.")
 
 
-def _panels(rows, colspec, panel_size, sharex=True, sharey=False):
-    w, h = panel_size
-    fig, axes = _subplots(len(rows), len(colspec), figsize=(w * len(colspec) + 0.4, h * len(rows) + 0.9),
-                             squeeze=False, sharex=sharex, sharey=sharey)
-    return fig, axes
+def _column(n, panel_size, extra=0.9):
+    """n ô xếp dọc thành một cột: mỗi biểu đồ một hàng, đủ rộng, không ghép ngang."""
+    w, h = max(panel_size[0], 6.4), panel_size[1]
+    fig, axes = _subplots(n, 1, figsize=(w, h * n + extra), squeeze=False)
+    return fig, list(axes[:, 0])
+
+
+def _tag(row, rv, lab):
+    """Nhãn giá trị của row, ghép vào đầu tiêu đề ô."""
+    return f"n = {rv:,}" if row == "n" else lab(rv)
 
 
 def _colspec(metrics, col, d, col_order):
@@ -275,11 +285,18 @@ def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_
     svals = (style_order or list(dict.fromkeys(d0[style_by]))) if style_by else [None]
     R = _R(d0, R)
     _unique(d0, [x, hue, row, col, style_by])
-    fig, axes = _panels(rows, colspec, panel_size, sharex=True, sharey=("all" if col else "col") if len(rows) > 1 or col else False)
+    fig, axes = _column(len(rows) * len(colspec), panel_size)
+    share = {}   # cùng metric ở các hàng (hoặc mọi ô khi có col) dùng chung trục y để so sánh
     used = set()
     for i, rv in enumerate(rows):
         for j, (m, cv) in enumerate(colspec):
-            ax, spec = axes[i, j], _spec(m, labels)
+            ax, spec = axes[i * len(colspec) + j], _spec(m, labels)
+            if len(rows) > 1 or col:
+                key = "all" if col else m
+                if key in share:
+                    ax.sharey(share[key])
+                else:
+                    share[key] = ax
             d = d0 if rv is None else d0[d0[row] == rv]
             d = d if cv is None else d[d[col] == cv]
             for h in hue_order:
@@ -329,14 +346,9 @@ def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_
                 xs = sorted(d0[x].dropna().unique())
                 if len(xs) <= 9:
                     ax.set_xticks(xs, [f"{v:g}" for v in xs])
-            if i == 0:
-                ax.set_title(spec["label"] if cv is None else lab(cv))
-            if i == len(rows) - 1:
-                ax.set_xlabel(xlabel or ("n" if x == "n" else x))
-        if row:
-            axes[i, 0].set_ylabel(lab(rv), color=INK, fontweight="bold", fontsize=9.5)
-        elif col:
-            axes[i, 0].set_ylabel(_spec(colspec[0][0], labels)["label"])
+            head = spec["label"] if cv is None else f"{spec['label']} · {lab(cv)}"
+            ax.set_title(head if rv is None else f"{_tag(row, rv, lab)} · {head}")
+            ax.set_xlabel(xlabel or ("n" if x == "n" else x))
     handles = [_handle(lab(h), (styles or {}).get(h) or style(h, hue_order)) for h in hue_order
                if (d0[hue] == h).any()]
     if style_by:
@@ -377,12 +389,12 @@ def dot_grid(summary: pd.DataFrame, y: str = "scenario", metrics=("bias", "emp_s
     height = max(1.6, len(y_order) * max(0.34, 0.12 * len(hues) + 0.16) + 0.7)
     R = _R(d0, R)
     _unique(d0, [y, hue, row, col])
-    fig, axes = _panels(rows, colspec, (width, height), sharex=False, sharey=True)
+    fig, axes = _column(len(rows) * len(colspec), (width, height))
     pos = {v: i for i, v in enumerate(y_order)}
     used = set()
     for i, rv in enumerate(rows):
         for j, (m, cv) in enumerate(colspec):
-            ax, spec = axes[i, j], _spec(m, labels)
+            ax, spec = axes[i * len(colspec) + j], _spec(m, labels)
             ax.grid(axis="y", visible=False)
             ax.grid(axis="x", visible=True)
             for k in range(len(y_order)):
@@ -418,14 +430,8 @@ def dot_grid(summary: pd.DataFrame, y: str = "scenario", metrics=("bias", "emp_s
             ax.set_ylim(len(y_order) - 0.5, -0.5)
             ax.spines["left"].set_visible(False)
             ax.tick_params(axis="y", length=0)
-            if i == 0:
-                ax.set_title(spec["label"] if cv is None else lab(cv))
-            if i == len(rows) - 1 and cv is not None:
-                ax.set_xlabel(spec["label"])
-        if row:
-            axes[i, -1].yaxis.set_label_position("right")
-            axes[i, -1].set_ylabel(f"{row} = {lab(rv)}" if row == "n" else lab(rv), color=INK,
-                                   fontweight="bold", rotation=270, labelpad=14)
+            head = spec["label"] if cv is None else f"{spec['label']} · {lab(cv)}"
+            ax.set_title(head if rv is None else f"{_tag(row, rv, lab)} · {head}")
     handles = [_handle(lab(h), (styles or {}).get(h) or style(h, hue_order)) for h in hues]
     if any(_spec(m).get("band") for m, _ in colspec) and R:
         handles.append(Patch(color=SHADE, label=f"0.95 ± 2 MC-SE (R = {R:,})"))
@@ -438,7 +444,7 @@ def dot_grid(summary: pd.DataFrame, y: str = "scenario", metrics=("bias", "emp_s
 
 # ------------------------------------------------------------------ Monte Carlo: phân phối ước lượng
 def box_grid(raw: pd.DataFrame, x: str = "n", hue: str = "estimator", facet: str | None = None, x_order=None,
-             hue_order=None, facet_order=None, ncols: int = 3, centered: bool = True, lines=None, styles=None,
+             hue_order=None, facet_order=None, ncols: int = 1, centered: bool = True, lines=None, styles=None,
              title: str = "", whis=(2.5, 97.5), panel_size=(4.2, 2.9), sharey: bool = True, names=None):
     """
     Boxplot ước lượng qua các rep hợp lệ (râu: phân vị 2.5-97.5%, chấm = trung bình). Trục x = giá trị của x,
@@ -457,7 +463,7 @@ def box_grid(raw: pd.DataFrame, x: str = "n", hue: str = "estimator", facet: str
     nrows = int(np.ceil(len(panels) / ncols))
     w, h = panel_size
     same = x == hue   # mỗi nhóm chỉ có một hộp: không dịch vị trí
-    w = max(w, 0.32 * len(x_order) * (1 if same else len(hues)) + 1.0)
+    w = max(w, 6.4 if ncols == 1 else 0, 0.32 * len(x_order) * (1 if same else len(hues)) + 1.0)
     fig, axes = _subplots(nrows, ncols, figsize=(w * ncols, h * nrows + 0.9), squeeze=False, sharey=sharey)
     width = 0.6 if same else 0.8 / len(hues)
     for ax, p in zip(axes.flat, panels):
@@ -514,14 +520,16 @@ def hist_grid(raw: pd.DataFrame, by: str = "estimator", row: str | None = "n", o
     ok = raw[raw["status"].eq("ok") & np.isfinite(raw["est"])]
     order = order or order_of(ok[by])
     rows = row_order or (sorted(ok[row].unique()) if row else [None])
-    fig, axes = _subplots(len(rows), len(order), figsize=(panel_size[0] * len(order), panel_size[1] * len(rows) + 0.8),
-                             squeeze=False, sharex="row", sharey="row")
+    fig, axes = _column(len(rows) * len(order), panel_size, extra=0.8)
     for i, rv in enumerate(rows):
         d = ok if rv is None else ok[ok[row] == rv]
         lo, hi = np.nanpercentile(d["est"], [0.5, 99.5]) if len(d) else (0, 1)
         edges = np.linspace(lo, hi, bins + 1)
         for j, h in enumerate(order):
-            ax = axes[i, j]
+            ax = axes[i * len(order) + j]
+            if j:   # cùng n: chung trục x, y
+                ax.sharex(axes[i * len(order)])
+                ax.sharey(axes[i * len(order)])
             g = d[d[by] == h]
             c = style(h, order)["color"]
             if len(g):
@@ -533,13 +541,10 @@ def hist_grid(raw: pd.DataFrame, by: str = "estimator", row: str | None = "n", o
                 err = g["est"] - g["truth"]
                 ax.text(0.03, 0.95, f"bias {err.mean():+.3f}\nSD {g['est'].std(ddof=1):.3f}", transform=ax.transAxes,
                         va="top", fontsize=7.5, color=INK_2)
-            if i == 0:
-                ax.set_title(label(h))
+            ax.set_title(label(h) if rv is None else f"{_tag(row, rv, label)} · {label(h)}")
             ax.grid(axis="y", visible=False)
             ax.set_yticks([])
             ax.spines["left"].set_visible(False)
-        if row:
-            axes[i, 0].set_ylabel(f"n = {rv:,}" if row == "n" else label(rv), color=INK, fontweight="bold")
     _legend(fig, [Line2D([], [], color=INK, lw=1, ls=(0, (4, 3)), label="giá trị thật")])
     _title(fig, title)
     return fig
@@ -617,8 +622,8 @@ def heatmap_grid(summary: pd.DataFrame, value: str, index, columns: str, panel: 
     allv = np.concatenate([t.to_numpy(float).ravel() for t in piv.values()])
     norm, cmap = _norm(value, allv, log)
     nrow, ncol = max(t.shape[0] for t in piv.values()), max(t.shape[1] for t in piv.values())
-    fig, axes = _subplots(1, len(panels), figsize=((0.8 * ncol + 0.6) * len(panels) + 2.6, 0.3 * nrow + 1.5),
-                             squeeze=False, sharey=True)
+    fig, axes = _subplots(len(panels), 1, figsize=(0.8 * ncol + 4.0, (0.3 * nrow + 1.1) * len(panels) + 0.6),
+                             squeeze=False)
     for ax, p in zip(axes.flat, panels):
         heatmap(piv[p], value, ax=ax, title=label(p), fmt=fmt, norm=norm, cmap=cmap, row_groups=row_groups, cbar=False)
     sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
@@ -794,15 +799,12 @@ def ps_overlap(a, e, ax=None, title: str = "", bins: int = 40, stats: bool = Tru
 def ps_grid(fits: dict, rows, cols, row_label=None, col_label=None, title: str = "", panel_size=(3.0, 2.0),
             xlabel: str = "ê(X)"):
     """fits[(row, col)] = (a, e). Lưới ps_overlap: hàng = rows (ví dụ n), cột = cols (ví dụ analysis)."""
-    fig, axes = _subplots(len(rows), len(cols), figsize=(panel_size[0] * len(cols) + 0.4,
-                                                            panel_size[1] * len(rows) + 0.9),
-                             squeeze=False, sharex=True)
+    fig, axes = _column(len(rows) * len(cols), panel_size)
     for i, r in enumerate(rows):
         for j, c in enumerate(cols):
             a, e = fits.get((r, c), (None, None))
-            ps_overlap(a, e, ax=axes[i, j], title=(col_label or label)(c) if i == 0 else "",
-                       xlabel=xlabel if i == len(rows) - 1 else "")
-        axes[i, 0].set_ylabel((row_label or label)(r), color=INK, fontweight="bold")
+            ps_overlap(a, e, ax=axes[i * len(cols) + j], title=f"{(row_label or label)(r)} · {(col_label or label)(c)}",
+                       xlabel=xlabel)
     _legend(fig, PS_HANDLES, ncol=3)
     _title(fig, title)
     return fig
@@ -836,14 +838,16 @@ def overview_grid(dfs: dict, covariate: str = "X2", e_col: str = "e", title: str
     allx = np.concatenate([d[covariate].to_numpy(float) for d in dfs.values()])
     lo, hi = np.percentile(allx, [0.5, 99.5])
     edges = np.linspace(lo, hi, 50)
-    fig, axes = _subplots(2, len(names), figsize=(panel_size[0] * len(names) + 0.4, panel_size[1] * 2 + 1.0),
-                             squeeze=False, sharex="row")
-    for j, k in enumerate(names):
-        d = dfs[k]
-        dist_by_group(d[covariate], d["A"], ax=axes[0, j], edges=edges, kde=False, title=label(k), xlabel=covariate)
-        ps_overlap(d["A"], d[e_col], ax=axes[1, j], stats=False, xlabel="e(X) thật")
-    axes[0, 0].set_ylabel(f"mật độ {covariate}", color=INK)
-    axes[1, 0].set_ylabel("mật độ e(X)", color=INK)
+    fig, axes = _column(2 * len(names), panel_size, extra=1.0)
+    k = len(names)   # nửa trên: phân phối covariate của mọi kịch bản; nửa dưới: e(X) thật
+    for j, name in enumerate(names):
+        d = dfs[name]
+        dist_by_group(d[covariate], d["A"], ax=axes[j], edges=edges, kde=False, xlabel=covariate,
+                      title=f"{label(name)} · phân phối {covariate} theo nhóm")
+        ps_overlap(d["A"], d[e_col], ax=axes[k + j], stats=False, xlabel="e(X) thật",
+                   title=f"{label(name)} · e(X) thật theo nhóm")
+        if j:
+            axes[j].sharex(axes[0])
     _legend(fig, [Patch(facecolor=to_rgba(TREAT[1], 0.3), edgecolor=TREAT[1], label="A = 1"),
                   Patch(facecolor=to_rgba(TREAT[0], 0.3), edgecolor=TREAT[0], label="A = 0"),
                   PS_HANDLES[2]], ncol=3)
@@ -916,7 +920,7 @@ def love_plot(table: pd.DataFrame, ax=None, title: str = "", threshold: float = 
     return ax.figure
 
 
-def love_grid(tables: dict, ncols: int = 3, title: str = "", panel_width: float = 3.6, sharex: bool = True):
+def love_grid(tables: dict, ncols: int = 1, title: str = "", panel_width: float = 6.0, sharex: bool = True):
     """Nhiều love plot (ví dụ mỗi kịch bản hoặc mỗi analysis một ô) cùng trục |SMD|."""
     keys = list(tables)
     ncols = min(ncols, len(keys))
@@ -1002,8 +1006,8 @@ def forest(est: pd.DataFrame, ax=None, truth: float | None = None, title: str = 
     return ax.figure
 
 
-def forest_grid(ests: dict, truth: float | None = None, ncols: int = 4, title: str = "", order=None,
-                panel_width: float = 3.3):
+def forest_grid(ests: dict, truth: float | None = None, ncols: int = 1, title: str = "", order=None,
+                panel_width: float = 6.0):
     """ests[tên ô] = DataFrame estimator, est, se, truth. Mỗi ô một forest; cùng trục x."""
     keys = list(ests)
     ncols = min(ncols, len(keys))
@@ -1074,7 +1078,7 @@ def draw_dag(dag: dict, ax=None, title: str = "", show_roles: bool = True):
     return ax.figure
 
 
-def dag_grid(dags: dict, ncols: int = 3, title: str = "", panel=(4.6, 4.0)):
+def dag_grid(dags: dict, ncols: int = 1, title: str = "", panel=(6.0, 4.6)):
     """dags[tiêu đề] = role.dag(...). Lưới DAG kèm chú giải màu vai trò."""
     keys = list(dags)
     ncols = min(ncols, len(keys))

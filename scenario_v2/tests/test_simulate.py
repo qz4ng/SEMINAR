@@ -20,8 +20,10 @@ def test_write_load_roundtrip(tmp_path, monkeypatch):
     rep3 = variable.generate("T5", 40, config.seed_for("variable", "T5", 40, 3))
     pd.testing.assert_frame_equal(df[df.rep == 3].drop(columns="rep").reset_index(drop=True), rep3, check_dtype=False)
     assert base.write(variable, "T5", 40, R=7) == path            # đã có thì bỏ qua
-    with pytest.raises(ValueError):
-        base.write(variable, "T5", 40, R=8)                        # khác R => báo lỗi, không dùng nhầm
+    base.write(variable, "T5", 40, R=8)                            # khác R => sinh lại, 7 rep đầu không đổi
+    df8 = base.load(variable, "T5", 40)
+    assert len(df8) == 8 * 40
+    pd.testing.assert_frame_equal(df8[df8.rep < 7].reset_index(drop=True), df)
 
 
 def test_seed_streams_differ():

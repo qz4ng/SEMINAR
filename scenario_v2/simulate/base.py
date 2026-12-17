@@ -47,13 +47,12 @@ def write(sim, scenario: str, n: int, R: int | None = None, overwrite: bool = Fa
     và ghi một file parquet (cột rep).
     Ghi theo từng khối rep để không giữ cả R rep trong RAM; ghi ra file tạm rồi đổi tên,
     nên file dở dang (phiên bị ngắt) không bao giờ bị coi là đã xong.
-    File đã có (và overwrite=False) thì bỏ qua.
+    File đã có đủ R*n dòng (và overwrite=False) thì bỏ qua. File có R khác (vd. còn lại từ lần chạy thử R=20)
+    thì sinh lại: dữ liệu chỉ phụ thuộc seed nên không mất gì.
     """
     R, group = (config.R if R is None else R), sim.GROUP
     path = data_path(group, scenario, n)
-    if path.exists() and not overwrite:
-        if pq.ParquetFile(path).metadata.num_rows != R * n:
-            raise ValueError(f"{path} có số dòng khác R*n = {R * n}; xóa file hoặc đặt overwrite=True.")
+    if path.exists() and not overwrite and pq.ParquetFile(path).metadata.num_rows == R * n:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")

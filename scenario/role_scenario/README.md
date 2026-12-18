@@ -51,7 +51,7 @@ Ta có những câu hỏi nghiên cứu như sau:
 
 $C_1,C_2\overset{iid}{\sim}N(0,1)$
 
-$e(C)=\operatorname{expit}(g_0+g_1C_1+g_2C_2)$
+$e(C)=\text{expit}(g_0+g_1C_1+g_2C_2)$
 
 $Y=\tau A+b_1C_1+b_2C_2+\varepsilon_Y$
 
@@ -71,7 +71,7 @@ Ta quan tâm đến:
 ### Xây dựng mô hình mô phỏng
 $C_j\overset{iid}{\sim}N(0,1),\quad j=1,\ldots,10$
 
-$e(C)=\operatorname{expit}\left(
+$e(C)=\text{expit}\left(
 g_0+\sum_{j=1}^{5}g_sC_j+
 \sum_{j=6}^{10}g_wC_j\right)$
 
@@ -88,7 +88,7 @@ $C_2=\rho C_1+\sqrt{1-\rho^2}\epsilon_2,
 \qquad \rho\in\{0,0.3,0.6,0.9\}$
 
 Sau đó dùng:
-$e(C)=\operatorname{expit}(g_0+g_1C_1+g_2C_2)$
+$e(C)=\text{expit}(g_0+g_1C_1+g_2C_2)$
 
 $Y=\tau A+b_1C_1+b_2C_2+\varepsilon_Y$
 
@@ -98,7 +98,7 @@ Chọn dấu của hệ số treatment và outcome sao cho hai biến tạo ra �
 
 $C_1,C_2\overset{iid}{\sim}N(0,1)$
 
-$e(C)=\operatorname{expit}(g_0+g_1C_1+g_2C_2)$
+$e(C)=\text{expit}(g_0+g_1C_1+g_2C_2)$
 
 $Y=\tau A+b_1C_1+b_2C_2+\varepsilon_Y$
 

@@ -3,11 +3,131 @@ Trong [tài liệu][what_if_url]  về Causal Inference: What If bởi Miguel A.
 
 Kịch bản này đặt câu hỏi: **"Khi tập biến hiệu chỉnh sai so với cấu trúc nhân quả thật, hiệu chỉnh thừa (thêm biến không nên hiệu chỉnh) và hiệu chỉnh thiếu (bỏ sót hoặc đo sai biến cần hiệu chỉnh) thì các phương pháp ước lượng về xác suất nhận điều trị, hiệu ứng tác động (ATE/ CATE) sẽ bị ảnh hưởng như thế nào được đo bằng bias, RMSE, CI và ESS theo độ mạnh của lỗi và cỡ mẫu. Liệu các phương pháp ước lượng có còn tính bền vững hay không?"**
 
-# Các kịch bản 
+# Chi tiết ý tưởng từng kịch bản
+## 1. Confounder: C -> A, C -> Y, A- -> Y
+### Câu hỏi nghiên cứu:
+Nếu trong DAG xác định được biến confounder C, ta thực hiện phương pháp hiệu chỉnh:
+- hiệu chỉnh C
+- không hiệu chỉnh C
+
+Kết hợp với mức độ mạnh yếu của confounder. 
+
+Ta đặt vấn đề nghiên cứu: 
+1. Nếu ta xác định đúng biến và hiệu chỉnh thì mô hình có sự sai lệch và sai số như thế nào?
+2. Nếu ta không xác định đúng biến và không hiệu chỉnh biến nhiễu thì mô hình sẽ cho kết quả ra sao?
+3. Khi không hiệu chỉnh và hiệu chỉnh, mức độ sai lệch của mô hình phụ thuộc vào mức độ ảnh hưởng của các biến lên treatment và outcome thay đổi như thế nào?
+
+**NOTE**: Đây là kịch bản baseline để so sánh với các kịch bản sai DAG phức tạp hơn. 
+### Xây dựng mô hình mô phỏng:
+Thay đổi $\gamma$ và $\beta$ trong khoảng $[0.5, 1.0, 1.5, 2.0]$, trong đó: 
+$C\sim N(0,1)$
+$A=\gamma_0+\gamma_1C+\epsilon_A$
+
+$Y = \tau A + \beta_1C + \epsilon_Y$
+
+Ta thay đổi các giá trị của các tham số $\gamma$ và $\beta$.
+
+## 2. Mở rộng cho confounder: Kịch bản ommitted confounder C1 -> A, C1 -> Y, C2 -> A, C2 -> Y, A -> Y
+### Câu hỏi nghiên cứu:
+Mở rộng cho trường hợp chỉ có 1 biến nhiễu ở [1], ta có 2 biến nhiễu là $C_1$ và $C_2$. Trong đó, biến C1 có mức độ ảnh hưởng đến A và Y cao hơn biến C2 với $\gamma_1 >> \gamma_2$, ta có phương pháp hiệu chỉnh:
+- hiệu chỉnh C1
+- hiệu chỉnh C2
+- hiệu chỉnh C1 và C2
+- không hiệu chỉnh
+
+Ta có những câu hỏi nghiên cứu như sau:
+1. Nếu ta chỉ xác định và hiệu chỉnh được biến nhiễu yếu thì bias, sai số và khoảng tin cậy của các phương pháp ước lượng thay đổi như thế nào? (hiệu chỉnh C2)
+2. Ngược lại, nếu ta hiệu chỉnh biến nhiễu mạnh và không hiệu chỉnh biến có mức độ ảnh hưởng yếu thì kết quả mô hình có tốt hơn (1) không? (hiệu chỉnh C1)
+
+**Tức là:** Việc bỏ sót một confounder mạnh có gây bias lớn hơn so với việc bỏ sót một confounder yếu hay không?
+
+**NOTE:** Đối với kịch bản này, ta chỉ đang quan tâm đến việc hiệu chỉnh biến có mức độ ảnh hưởng mạnh và biến mức độ ảnh hưởng yếu có sự khác biệt như thế nào. Đối với kịch bản mở rộng tiếp theo, ta quan tâm đến số lượng biến nhiễu có mức độ ảnh hưởng bị bỏ sót khác nhau thì kết quả mô hình có chênh lệch hay không?
+
+**Tại sao không gộp 2 kịch ảnh gồm nhiều giá trị biến nhiễu và mỗi biến nhiễu có mức độ ảnh hưởng chênh lệch nhau vào cùng 1 kịch bản?** Nguyên nhân là ta đang muốn đánh giá cụ thể việc mức độ ảnh hưởng chênh lệch gây ra sai lệch như thế nào. Khi kết hợp với trường hợp nhiều biến, việc sai lệch có thể đến từ việc cộng dồn mức độ ảnh hưởng của biến bị bỏ sót. 
+
+**Note**: Kịch bản này quan tâm đến ảnh hưởng của cường độ 
+### Xây dựng mô hình mô phỏng:
+Đặt ban đầu $g_1=b_1=1.0$ cho confounder mạnh và $g_2=b_2=0.1$ cho confounder yếu. (Tại sao không chọn 0.01? Vì đã mô phỏng thì giá trị quá nhỏ khiến mô hình không thể hiện kết quả khác biệt so với trường hợp hiệu chỉnh.)
+
+$C_1,C_2\overset{iid}{\sim}N(0,1)$
+
+$e(C)=\operatorname{expit}(g_0+g_1C_1+g_2C_2)$
+
+$Y=\tau A+b_1C_1+b_2C_2+\varepsilon_Y$
+
+## 3. Mở rộng cho confounder: kịch bản multiple 
+### Câu hỏi nghiên cứu:
+Tương tự kịch 2, tuy nhiên bây giờ ta tăng số lượng biến nhiễu mạnh và biến nhiễu yếu. Ta tăng lên 5 biến nhiễu mạnh và 5 biến nhiễu yếu. Phương pháp hiệu chỉnh:
+- Hiệu chỉnh toàn bộ confounder
+- Hiệu chỉnh 1 phần confounder theo tỷ lệ: (5 mạnh, 0 yếu), (0 mạnh, 5 yếu), (3 mạnh, 2 yếu), (4 mạnh, 5 yếu). 
+- Không hiệu chỉnh 
+
+Ta quan tâm đến:
+1. Khi bỏ sót nhiều biến confounder yếu (trường hợp 5 mạnh, 0 yếu) có gây ra bias đáng kể hay không? (Khi ta biết, một biến nhiễu yếu không gây ảnh hưởng đáng kể đến sai lệch mô hình.) Và chỉ chọn những biến mạnh thì có đủ để kiểm soát hay không? (so sánh với trường hợp hiệu chỉnh toàn phần)
+2. Nhiều confounder yếu bị bỏ sót có gây ra sai lệch lớn hơn một confounder mạnh hay không? (so sanshgiwxa trường hợp 5-0 với trường hợp 4-5) 
+3. Bias và RMSE có thay đổi theo số lượng confounder bị bỏ sót hay không?
+
+**Note**: Kịch bản này quan tâm đến ảnh hưởng tích lũy khi số lượng confounder bỏ sót tăng lên. 
+### Xây dựng mô hình mô phỏng
+$C_j\overset{iid}{\sim}N(0,1),\quad j=1,\ldots,10$
+
+$e(C)=\operatorname{expit}\left(
+g_0+\sum_{j=1}^{5}g_sC_j+
+\sum_{j=6}^{10}g_wC_j\right)$
+
+$Y=\tau A+
+\sum_{j=1}^{5}b_sC_j+
+\sum_{j=6}^{10}b_wC_j+\varepsilon_Y$
+## 4. Các trường hợp mở rộng khác cho confounder:
+1. Các confounder có tương quan với nhau thì liệu việc bị bỏ sót biến có giảm ảnh hưởng đến sai lệch hay không? Và nếu chỉ hiệu chỉnh 1 biến trong 1 tập các biến tương quan với nhau thì có đủ để kiếm soát confouding hay không?
+
+$C_1\sim N(0,1),\qquad
+\epsilon_2\sim N(0,1)$
+
+$C_2=\rho C_1+\sqrt{1-\rho^2}\epsilon_2,
+\qquad \rho\in\{0,0.3,0.6,0.9\}$
+
+Sau đó dùng:
+$e(C)=\operatorname{expit}(g_0+g_1C_1+g_2C_2)$
+
+$Y=\tau A+b_1C_1+b_2C_2+\varepsilon_Y$
+
+2. Khi confounder có chiều tác động ngược nhau thì khi hiệu chỉnh có xảy ra trường hợp triệt tiêu sai lệch hay không? Khi hiệu chỉnh 1 biến hoặc cả 2 thì bias thay đổi như thế nào?
+
+Chọn dấu của hệ số treatment và outcome sao cho hai biến tạo ra đóng góp gây nhiễu trái dấu, ví dụ $g_1>0,b_1>0$ và $g_2>0,b_2<0$.
+
+$C_1,C_2\overset{iid}{\sim}N(0,1)$
+
+$e(C)=\operatorname{expit}(g_0+g_1C_1+g_2C_2)$
+
+$Y=\tau A+b_1C_1+b_2C_2+\varepsilon_Y$
+
+## 5. Các kịch bản còn lại giữ nguyên (có thể tham khảo tham số cũng như kịch bản ở dưới/ file notebook)
+### 5.1 Mediator: hiệu chỉnh biến trung gian
+### 5.2 Collider: điều kiện hóa trên collider
+### 5.3 M-bias: mở đường gây nhiễu qua cấu trúc M
+### 5.4 Amplification: hiệu chỉnh thêm biến nhưng bias tăng
+### 5.5 Proxy: sử dụng biến đại diện cho confounder
+### 5.6 Unobserved confounding: confounder không quan sát được
+### 5.7 Predictors: đưa biến chỉ dự báo outcome
+
+## 6. Các kịch bản mở rộng khác: selection bias, measure error, kết hợp những trường hợp sai hàm, phi tuyến, HTE khác
+
+# Phân nhóm kịch bản:
+## Nhóm 1: Causal role identification
+Xác định vai trò cảu biến trong DAG như confounder, mediator, collider,...
+## Nhóm 2: Covariate selection
+Việc bỏ sót, lựa chọn thiếu hoặc đưa thừa biến hiệu chỉnh ảnh hưởng như thế nào?
+## Nhóm 3: Complex data
+Các đặc điểm như sai số đo lương, confounder không quan sát và selection bias
+
+# Định nghĩa tham số và tham số lựa chọn
 Bao gồm 9 kịch bản với các mức tham số: $0.5 \rightarrow 1.0 \rightarrow 1.5$ thể hiện tầm ảnh hưởng từ nhẹ $\rightarrow$ mạnh $\rightarrow$ mạnh hơn. 
 |STT| Tên kịch bản | Tham số | Biến trong mô hình |
 |---| -------------|---------|---------|
 |0	|confounder|	$g_{c_1}=1, b_{c_1}=1$| $A, Y, C_1$ | 
+|0.1| ommitted_confounder | $g_{c_1}=1, g_{c_2}=0.1, b_{c_1}=1, b_{c_2}=0.1$| $A, Y, C_1, C_2$ | 
+|0.2| multiple_confounder | $g_{c_1}= \cdots =g_{c_5}=1,\quad g_{c_6}= \cdots =g_{c_{10}}=0.1,$ $b_{c_1}= \cdots =b_{c_5}=1,\quad b{c_6}= \cdots =b_{c_{10}}=0.1$ | $A, Y, C_1,\ldots,C_{10}$ |
 |1	|instrument|	$g_{c_1}=1, b_{c_1}=1, g_z=1.5$| $A, Y, C_1, Z$	|
 |2	|precision|	$g_{c_1}=1, b_{c_1}=1, b_p=1.5$|$A, Y, C_1, P$|
 |3	|mediator|	$g_{c_1}=1, b_{c_1}=1, \tau_d=1, a_m=1, b_m=1$|	$A, Y, C_1, M$ |

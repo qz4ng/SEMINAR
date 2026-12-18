@@ -3,15 +3,16 @@ plots.py - Hình dùng chung cho mọi notebook (matplotlib, ảnh tĩnh). Mỗi
 results/<nhóm>/figures/<tên>.png. Bảng summary.csv là bản số của mọi hình.
 
 Quy ước chung:
-- Màu theo thực thể, cố định: estimator luôn cùng màu ở mọi hình (ols xanh, iptw cam, aipw ngọc, ...);
-  naive là mốc tham chiếu xám, nét đứt. Nhóm khác (analysis, chiến lược, kịch bản) lấy màu theo vị trí trong
-  danh sách đầy đủ truyền vào (hue_order), nên lọc bớt series không đổi màu các series còn lại.
-- Mỗi series có thêm marker (và nét khi cần) nên không phụ thuộc màu; chữ luôn màu mực, không mang màu series.
-- Đường tham chiếu (0, 0.95, 1, ngưỡng 0.1, giá trị thật) nét đứt xám; lưới là đường mảnh liền màu nhạt.
+- Màu theo thực thể, cố định: estimator luôn cùng màu ở mọi hình (ols xanh, iptw cam, aipw ngọc, ...); naive là mốc
+  tham chiếu xám, nét đứt. Nhóm khác (analysis, chiến lược, kịch bản) lấy màu theo vị trí trong danh sách đầy đủ
+  truyền vào (hue_order), nên lọc bớt series không đổi màu các series còn lại.
+- Mọi series dùng chung chấm tròn, phân biệt bằng màu. A = 1 xanh lá, A = 0 cam; trước cân bằng xanh dương, sau đỏ.
+- Tiêu đề căn giữa; tên trục đậm, chữ trên trục màu đen; chữ không mang màu series.
+- Đường tham chiếu (0, 0.95, 1, ngưỡng 0.1, giá trị thật) nét đứt xám; lưới là đường mảnh màu nhạt.
 
-Nhóm hàm:
+Nhóm hàm (hàm có tham số ax vẽ được vào ô có sẵn; không truyền ax thì tự tạo hình riêng kèm chú thích):
   dữ liệu một mẫu  dist_by_group, ps_overlap, ps_grid, ps_lines, overview_grid, weighted_density, love_plot,
-                   love_grid, smd_dots, forest, forest_grid, role_scatter, draw_dag, dag_grid
+                   love_grid, smd_dots, forest, role_scatter, draw_dag, dag_grid
   Monte Carlo      metric_grid (metric theo n hoặc theo tham số quét), dot_grid (so sánh kịch bản/chiến lược),
                    box_grid, hist_grid, heatmap, heatmap_grid, dumbbell, quadrant, grouped_bars
 """
@@ -27,24 +28,25 @@ from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize, TwoSl
 from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch, Patch
 from matplotlib.ticker import FuncFormatter, LogLocator, NullLocator
+from scipy.ndimage import gaussian_filter1d
 
 from . import config
 from .balance.check import E_CUT
 from .metrics import mc_band
 
 # ------------------------------------------------------------------ màu và chữ
-SURFACE, INK, INK_2, INK_3 = "#ffffff", "#191919", "#666666", "#9a9a9a"
+SURFACE, INK, INK_2, INK_3 = "#ffffff", "#000000", "#4d4d4d", "#9a9a9a"
 GRID, AXIS, SHADE, LINK = "#e7e7e7", "#c2c2c2", "#f1f1f1", "#d4d4d4"
 CATEGORICAL = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
 LINESTYLES = ["-", (0, (5, 2)), (0, (1.2, 1.6)), (0, (6, 2, 1.2, 2))]
 ORDINAL = ["#84b9f3", "#519ced", "#2370cd", "#1757ac", "#0e3d7e", "#0a2c5c"]      # thứ bậc (ít -> nhiều)
 SEQUENTIAL = LinearSegmentedColormap.from_list("seq", ["#f3f8fe", "#cce3fd", "#84b9f3", "#338ced", "#1b64be",
                                                        "#0e3d7e"])
 DIVERGING = LinearSegmentedColormap.from_list("bias", ["#ec4647", "#efefef", "#257de0"])        # âm đỏ, dương xanh
 COVERAGE = LinearSegmentedColormap.from_list("coverage", ["#ec4647", "#efefef", "#9dc8f7"])    # dưới 0.95 đỏ
-TREAT = {1: CATEGORICAL[0], 0: CATEGORICAL[1]}
-BEFORE, AFTER = INK_3, CATEGORICAL[0]
+TREAT, OVERLAP = {1: CATEGORICAL[5], 0: CATEGORICAL[1]}, "#aaa352"    # A = 1 xanh lá, A = 0 cam, phần chung màu ô liu
+BEFORE, AFTER = CATEGORICAL[0], CATEGORICAL[7]                        # trước cân bằng xanh dương, sau đỏ
+HIST, RED = "#87ceeb", "#d62728"                                      # cột histogram một biến, đường mật độ
 
 ESTIMATOR_ORDER = ["naive", "ols", "ra", "iptw", "iptw_ht", "iptw_plugin", "aipw", "ow", "matching"]
 _EST_SLOT = {"ols": 0, "iptw": 1, "aipw": 2, "ra": 3, "iptw_ht": 4, "matching": 5, "ow": 6, "iptw_plugin": 7}
@@ -84,16 +86,21 @@ METRICS = {
 
 
 def apply_style():
+    """
+    Đặt style matplotlib chung cho mọi hình: nền trắng, tiêu đề đậm căn giữa, tên trục đậm, chữ và số trên trục màu đen.
+    Gọi một lần ở ô cài đặt của notebook, trước khi vẽ.
+    """
     plt.rcParams.update({
         "figure.dpi": 110, "savefig.dpi": 160, "figure.facecolor": SURFACE, "savefig.facecolor": SURFACE,
         "axes.facecolor": SURFACE, "font.family": "DejaVu Sans", "font.size": 9, "text.color": INK,
-        "axes.edgecolor": AXIS, "axes.linewidth": 0.8, "axes.labelcolor": INK_2, "axes.labelsize": 9,
-        "axes.titlesize": 9.5, "axes.titleweight": "bold", "axes.titlelocation": "left", "axes.titlepad": 7,
+        "axes.edgecolor": AXIS, "axes.linewidth": 0.8, "axes.labelcolor": INK, "axes.labelsize": 9,
+        "axes.labelweight": "bold",
+        "axes.titlesize": 9.5, "axes.titleweight": "bold", "axes.titlelocation": "center", "axes.titlepad": 7,
         "axes.titlecolor": INK, "axes.spines.top": False, "axes.spines.right": False, "axes.axisbelow": True,
         "axes.grid": True, "axes.grid.axis": "y", "grid.color": GRID, "grid.linewidth": 0.8, "grid.linestyle": "-",
-        "xtick.color": INK_2, "ytick.color": INK_2, "xtick.labelsize": 8.5, "ytick.labelsize": 8.5,
+        "xtick.color": INK, "ytick.color": INK, "xtick.labelsize": 8.5, "ytick.labelsize": 8.5,
         "xtick.major.size": 3, "xtick.major.width": 0.8, "ytick.major.size": 0, "ytick.minor.size": 0,
-        "legend.frameon": False, "legend.fontsize": 8.5, "legend.labelcolor": INK_2, "legend.handlelength": 2.2,
+        "legend.frameon": False, "legend.fontsize": 8.5, "legend.labelcolor": INK, "legend.handlelength": 2.2,
         "legend.columnspacing": 1.6, "lines.linewidth": 1.8, "lines.markersize": 6,
         "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round", "errorbar.capsize": 0,
         "figure.titlesize": 12, "figure.titleweight": "bold", "figure.constrained_layout.use": True,
@@ -104,7 +111,10 @@ def apply_style():
 
 # ------------------------------------------------------------------ tiện ích
 def label(v) -> str:
-    """Nhãn hiển thị: tên estimator đẹp hơn; balance 'trim:0.05' -> 'trim 0.05'; số lớn có dấu phẩy."""
+    """
+    Nhãn hiển thị của một giá trị: estimator theo LABELS ("iptw_ht" -> "IPTW (HT)"), balance "trim:0.05" -> "trim 0.05",
+    số nguyên từ 1000 trở lên có dấu phẩy.
+    """
     if isinstance(v, str):
         return LABELS.get(v, v.replace(":", " "))
     if isinstance(v, (int, np.integer)) and abs(v) >= 1000:
@@ -113,33 +123,48 @@ def label(v) -> str:
 
 
 def style(value, order=None) -> dict:
-    """Màu/marker cố định: estimator theo bảng cố định; giá trị khác theo vị trí trong order (danh sách đầy đủ)."""
+    """
+    Màu và kiểu đường cố định của một series; mọi series dùng chung chấm tròn nên chỉ phân biệt bằng màu.
+
+    Tham số:
+        value: tên series (estimator, analysis, kịch bản...). "naive" luôn xám, nét đứt.
+        order: danh sách đầy đủ các series; series không phải estimator lấy màu theo vị trí trong danh sách này.
+    Trả về: dict(color, ls).
+    """
     if value == "naive":
-        return dict(color=INK_3, ls="--", marker="x")
-    fixed = value in _EST_SLOT and (order is None or all(v in _EST_SLOT or v == "naive" for v in order))
-    if fixed:
+        return dict(color=INK_3, ls="--")
+    if value in _EST_SLOT and (order is None or all(v in _EST_SLOT or v == "naive" for v in order)):
         i = _EST_SLOT[value]
     else:
         rest = [v for v in (order if order is not None else [value]) if v != "naive"]
         i = rest.index(value) % len(CATEGORICAL)
-    return dict(color=CATEGORICAL[i], ls="-", marker=MARKERS[i])
+    return dict(color=CATEGORICAL[i], ls="-")
 
 
 def order_of(values, preferred=ESTIMATOR_ORDER) -> list:
+    """Các giá trị khác nhau của values: theo thứ tự preferred trước, phần còn lại theo thứ tự xuất hiện."""
     values = list(dict.fromkeys(values))
     return [v for v in preferred if v in values] + [v for v in values if v not in preferred]
 
 
 def _labeler(names):
-    """Nhãn hiển thị: names (nếu có giá trị đó) rồi mới tới label()."""
+    """Trả hàm tạo nhãn: ưu tiên dict names, không có thì dùng label()."""
     return lambda v: names[v] if names and v in names else label(v)
 
 
 def _subplots(*args, **kw):
+    """plt.subplots với constrained layout, để chú thích và tiêu đề không đè lên ô."""
     return plt.subplots(*args, layout="constrained", **kw)
 
 
 def save_fig(fig, group: str, name: str):
+    """
+    Ghi hình vào results/<group>/figures/<name>.png; tiêu đề chung dài thì tự xuống dòng để không kéo rộng hình.
+
+    Tham số:
+        group: tên nhóm kịch bản (thư mục con của results/); name: tên file, không có đuôi.
+    Trả về: Path của file đã ghi.
+    """
     t = fig._suptitle   # tiêu đề dài thì xuống dòng (≈10 ký tự/inch), để không kéo rộng hình một cột
     if t is not None:
         t.set_text("\n".join(textwrap.fill(line, int(fig.get_figwidth() * 10)) for line in t.get_text().split("\n")))
@@ -150,18 +175,17 @@ def save_fig(fig, group: str, name: str):
 
 
 def _kw(st: dict, ms: float = 6) -> dict:
-    """Tham số vẽ đường + marker; marker đặc có viền trắng 1px để tách khỏi đường khác."""
-    m = st.get("marker", "o")
-    hollow = m in ("x", "+", "_", "|", "1", "2", "3", "4")
-    return dict(color=st["color"], ls=st.get("ls", "-"), marker=m, ms=ms, mfc=st["color"],
-                mec=st["color"] if hollow else SURFACE, mew=1.5 if hollow else 1.0)
+    """Tham số vẽ đường và chấm tròn từ style(); chấm viền trắng mảnh để tách khỏi đường khác."""
+    return dict(color=st["color"], ls=st.get("ls", "-"), marker="o", ms=ms, mfc=st["color"], mec=SURFACE, mew=1.0)
 
 
 def _handle(text, st) -> Line2D:
+    """Một mục chú thích (đường + chấm tròn) cho series có style st."""
     return Line2D([], [], label=text, **_kw(st))
 
 
 def _spec(metric: str, labels=None) -> dict:
+    """Cách vẽ của một metric lấy từ METRICS (nhãn, đường tham chiếu, thang log...); metric "<m>_ratio" là tỉ số quanh 1."""
     spec = dict(METRICS.get(metric, {}))
     if not spec and metric.endswith("_ratio"):
         base = METRICS.get(metric[:-6], {}).get("label", metric[:-6]).split(" ±")[0]
@@ -173,6 +197,7 @@ def _spec(metric: str, labels=None) -> dict:
 
 
 def _n_axis(ax, ns):
+    """Trục n thang log, vạch đúng các n đã chạy."""
     ns = sorted({int(v) for v in ns})
     ax.set_xscale("log")
     ax.set_xticks(ns, [f"{v:,}" for v in ns])
@@ -181,25 +206,21 @@ def _n_axis(ax, ns):
 
 
 def _log_y(ax):
+    """Trục y thang log, vạch tại 1, 2, 5 × 10^k và ghi số thường."""
     ax.set_yscale("log")
     ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5), numticks=12))
     ax.yaxis.set_minor_locator(NullLocator())
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
 
 
-def _log_x(ax):
-    ax.set_xscale("log")
-    ax.xaxis.set_major_locator(LogLocator(subs=(1, 2, 5), numticks=12))
-    ax.xaxis.set_minor_locator(NullLocator())
-    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-
-
 def _ref(ax, value, vertical=False):
+    """Đường tham chiếu đứt xám tại value: ngang, hoặc dọc khi vertical=True."""
     kw = dict(color=INK_2, lw=0.9, ls=(0, (4, 3)), zorder=1.5)
     (ax.axvline if vertical else ax.axhline)(value, **kw)
 
 
 def _legend(fig, handles, ncol=None):
+    """Chú thích chung đặt dưới hình; số cột tự tính theo bề rộng hình và nhãn dài nhất."""
     if handles:
         # hình một cột khá hẹp: số cột chú thích theo nhãn dài nhất, để chú thích không kéo rộng hình
         fit = int(fig.get_figwidth() * 11 // (max(len(h.get_label()) for h in handles) + 6))
@@ -207,53 +228,93 @@ def _legend(fig, handles, ncol=None):
 
 
 def _title(fig, title):
+    """Tiêu đề chung, căn giữa; chuỗi rỗng thì bỏ qua."""
     if title:
-        fig.suptitle(title, x=0.01, ha="left")
+        fig.suptitle(title)
 
 
 def _R(summary, R):
+    """Số lần lặp: tham số R nếu có, không thì lấy cột R của summary."""
     if R:
         return int(R)
     return int(summary["R"].max()) if "R" in summary and len(summary) else None
 
 
-def _decorate(ax, spec, R, values, vertical=False):
-    """Đường tham chiếu, dải MC của coverage, thang log và giới hạn trục cho một metric."""
+def _decorate(ax, spec, R, values):
+    """
+    Đường tham chiếu, dải MC của coverage, thang log và giới hạn trục y cho một metric.
+    values là giá trị của mọi ô dùng chung trục y, để ô vẽ sau không cắt mất điểm của ô vẽ trước.
+    """
     if spec.get("band") and R:
         lo, hi = mc_band(spec["ref"], R)
-        (ax.axvspan if vertical else ax.axhspan)(lo, hi, color=SHADE, lw=0, zorder=0)
+        ax.axhspan(lo, hi, color=SHADE, lw=0, zorder=0)
     if "ref" in spec:
-        _ref(ax, spec["ref"], vertical)
+        _ref(ax, spec["ref"])
     v = np.asarray(values, float)
     v = v[np.isfinite(v)]
-    if spec.get("log") and len(v) and (v > 0).all() and v.max() / v.min() > 3:
-        (_log_x if vertical else _log_y)(ax)
-    lim = spec.get("lim")
-    if spec.get("top") and len(v):
-        lim = (min(spec["ref"] - 0.08, v.min() - 0.03), spec["top"])
-    if lim:
-        (ax.set_xlim if vertical else ax.set_ylim)(*lim)
+    if not len(v):
+        return
+    if spec.get("log") and (v > 0).all() and v.max() / v.min() > 3:
+        _log_y(ax)
+    lo, hi = spec.get("lim", (None, None))
+    if spec.get("top"):
+        lo, hi = min(spec["ref"] - 0.08, v.min() - 0.03), spec["top"]
+    if lo is not None:
+        ax.set_ylim(lo, max(1.05 * v.max(), 0.02) if hi is None else hi)
+
+
+def _cat_axis(ax, names, width):
+    """Tên từng nhóm trên trục x, viết ngang và tự xuống dòng; chỉ xoay 30° khi có từ dài hơn bề rộng một nhóm (inch)."""
+    fit = max(int(width * 11), 1)   # khoảng 11 ký tự mỗi inch ở cỡ chữ 8.5
+    names = [str(t) for t in names]
+    turn = max(len(w) for t in names for w in t.split()) > fit
+    if not turn:
+        names = ["\n".join(textwrap.fill(line, fit) for line in t.split("\n")) for t in names]
+    ax.set_xticks(range(len(names)), names, rotation=30 if turn else 0, ha="right" if turn else "center")
+
+
+def _rows_axis(ax, names):
+    """Trục y là danh sách tên, đọc từ trên xuống; lưới dọc thay cho lưới ngang."""
+    ax.set_yticks(range(len(names)), names)
+    ax.set_ylim(len(names) - 0.5, -0.5)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", visible=True)
+    ax.tick_params(axis="y", length=0)
+
+
+def _bold_ticks(ax):
+    """In đậm giá trị trên hai trục (tên trục đã đậm theo apply_style)."""
+    for t in ax.get_xticklabels() + ax.get_yticklabels():
+        t.set_fontweight("bold")
+
+
+def _hist_bars(ax, heights, edges, color, alpha=1.0, name=None):
+    """Cột histogram có viền đen giữa các cột."""
+    ax.bar(edges[:-1], heights, np.diff(edges), align="edge", color=to_rgba(color, alpha), edgecolor="black", lw=0.6,
+           label=name, zorder=2)
 
 
 def _unique(d, keys):
+    """Báo lỗi nếu nhiều dòng của d cùng rơi vào một điểm vẽ (thiếu lọc learner, balance, analysis...)."""
     keys = [k for k in keys if k]
     if d.duplicated(keys).any():
         raise ValueError(f"Nhiều dòng cho cùng một điểm {keys}: lọc thêm (learner, balance, analysis...) hoặc dùng row/col.")
 
 
 def _column(n, panel_size, extra=0.9):
-    """n ô xếp dọc thành một cột: mỗi biểu đồ một hàng, đủ rộng, không ghép ngang."""
+    """Hình gồm n ô xếp dọc thành một cột, mỗi ô rộng ít nhất 6.4 inch. Trả (fig, danh sách ô)."""
     w, h = max(panel_size[0], 6.4), panel_size[1]
     fig, axes = _subplots(n, 1, figsize=(w, h * n + extra), squeeze=False)
     return fig, list(axes[:, 0])
 
 
 def _tag(row, rv, lab):
-    """Nhãn giá trị của row, ghép vào đầu tiêu đề ô."""
+    """Nhãn giá trị của một cột phân ô, dùng trong tiêu đề ô: "n = 500" hoặc nhãn thường."""
     return f"n = {rv:,}" if row == "n" else lab(rv)
 
 
 def _colspec(metrics, col, d, col_order):
+    """Danh sách (metric, giá trị của col) cho các ô của metric_grid; col chỉ đi với một metric."""
     metrics = [metrics] if isinstance(metrics, str) else list(metrics)
     if col:
         if len(metrics) != 1:
@@ -270,12 +331,26 @@ def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_
                 labels=None, title: str = "", xlabel: str | None = None, panel_size=(3.3, 2.5),
                 limit_label: str = "giới hạn mẫu lớn", mark_label: str = "bias mẫu lớn", names=None):
     """
-    Lưới small multiples: hàng = giá trị của row, cột = metric (hoặc giá trị của col khi chỉ có một metric);
-    mỗi đường một giá trị hue (màu + marker), style_by (nếu có) đổi nét. x = "n" dùng trục log với vạch đúng
-    các n đã chạy; x khác (tham số quét) dùng trục tuyến tính.
-    Bias có thanh ±1.96·MC-SE; RMSE/SD có đường tham chiếu ∝ 1/√n; coverage có dải 0.95 ± 2 MC-SE.
-    limits: DataFrame [hue, (row), (col), value] -> đường ngang cùng màu hue trên ô bias (giới hạn mẫu lớn).
-    marks:  DataFrame [hue, (row), (col), x, value] -> vạch ngắn trên ô bias tại từng x (bias tiệm cận).
+    Metric theo n (hoặc theo tham số quét x): mỗi đường một hue, mỗi ô một metric của một giá trị row; các ô xếp dọc.
+    Các ô cùng metric chung trục y để so sánh. Bias có thanh ±1.96·MC-SE; RMSE/SD có đường tham chiếu ∝ 1/√n; coverage có
+    dải 0.95 ± 2 MC-SE.
+
+    Tham số:
+        summary: bảng metrics.summarize, mỗi (x, hue, row, col, style_by) đúng một dòng.
+        metrics: một hoặc nhiều metric (xem METRICS).
+        x: "n" (trục log, vạch đúng các n đã chạy) hoặc tên tham số quét (trục tuyến tính); xlabel là tên trục.
+        hue: cột quyết định màu; row: cột tách nhóm ô; col: cột tách ô khi chỉ có một metric.
+        style_by: cột quyết định kiểu nét của đường.
+        hue_order, row_order, col_order, style_order: thứ tự hiển thị; hue_order cũng quyết định màu.
+        styles: {hue: dict(color, ls)} thay cho style().
+        R: số lần lặp để vẽ dải MC của coverage (mặc định lấy cột R của summary).
+        limits: DataFrame [hue, (row), (col), value], đường ngang cùng màu hue trên ô bias (giới hạn mẫu lớn);
+            limit_label là chú thích.
+        marks: DataFrame [hue, (row), (col), x, value], vạch ngắn trên ô bias tại từng x (bias tiệm cận); mark_label là
+            chú thích.
+        labels, names: nhãn thay thế cho metric và cho các giá trị còn lại.
+        panel_size: (rộng, cao) mỗi ô, inch.
+    Trả về: Figure.
     """
     lab = _labeler(names)
     d0 = summary
@@ -339,7 +414,7 @@ def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_
                     else:
                         ax.plot(eh[x], eh["value"], ls="", marker="_", ms=13, mew=2.2, color=c, zorder=4)
                     used.add(kind)
-            _decorate(ax, spec, R, d[m] if m in d else [])
+            _decorate(ax, spec, R, d0[m])
             if x == "n":
                 _n_axis(ax, d0[x])
             else:
@@ -368,75 +443,81 @@ def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_
 
 
 # ------------------------------------------------------------------ Monte Carlo: so sánh theo hàng (dot plot)
-def dot_grid(summary: pd.DataFrame, y: str = "scenario", metrics=("bias", "emp_sd", "rmse"), hue: str = "estimator",
-             row: str | None = None, col: str | None = None, y_order=None, hue_order=None, row_order=None,
+def dot_grid(summary: pd.DataFrame, x: str = "scenario", metrics=("bias",), hue: str = "estimator",
+             row: str | None = None, col: str | None = None, x_order=None, hue_order=None, row_order=None,
              col_order=None, styles=None, R: int | None = None, marks: pd.DataFrame | None = None, labels=None,
-             y_labels=None, title: str = "", width: float = 3.4, mark_label: str = "bias mẫu lớn", names=None):
+             x_labels=None, title: str = "", height: float = 3.0, mark_label: str = "bias mẫu lớn", names=None):
     """
-    Dot plot Cleveland: mỗi hàng của trục dọc là một giá trị y (kịch bản, chiến lược...), mỗi chấm một hue,
-    các hue xếp lệch nhẹ để không chồng nhau. Bias có thanh ngang ±1.96·MC-SE; coverage có dải MC.
-    Cột = metric (hoặc giá trị của col khi một metric); hàng = giá trị của row (ví dụ n).
-    marks: DataFrame [y, hue, (row), (col), value] -> vạch dọc ngắn màu mực (bias tiệm cận).
+    So sánh các nhóm (kịch bản, chiến lược...): trục x = tên nhóm, trục y = giá trị của metric, mỗi chấm tròn một hue.
+    Các giá trị của col nằm ngang nhau và chung trục y (ví dụ n = 500 và n = 2000); row và metric xếp xuống dòng.
+    Bias có thanh ±1.96·MC-SE; coverage có dải 0.95 ± 2 MC-SE.
+
+    Tham số:
+        summary: bảng metrics.summarize, mỗi (x, hue, row, col) đúng một dòng.
+        x, hue, row, col: tên cột dùng cho trục x, màu, hàng và cột của lưới.
+        metrics: một hoặc nhiều metric (xem METRICS).
+        x_order, hue_order, row_order, col_order: thứ tự hiển thị; hue_order cũng quyết định màu.
+        styles: {hue: dict(color, ls)} thay cho style().
+        R: số lần lặp để vẽ dải MC của coverage (mặc định lấy cột R của summary).
+        marks: DataFrame [x, hue, (row), (col), value], vạch ngang ngắn trên ô bias (bias tiệm cận); mark_label là chú thích.
+        labels, x_labels, names: nhãn thay thế cho metric, cho giá trị trục x, cho các giá trị còn lại.
+        height: chiều cao mỗi hàng (inch).
+    Trả về: Figure.
     """
     lab = _labeler(names)
-    d0 = summary
-    hue_order = hue_order or order_of(d0[hue])
-    y_order = y_order or list(dict.fromkeys(d0[y]))
-    rows = row_order or (list(dict.fromkeys(d0[row])) if row else [None])
-    colspec = _colspec(metrics, col, d0, col_order)
-    hues = [h for h in hue_order if (d0[hue] == h).any()]
-    band = 0.7 / max(len(hues), 1)
-    height = max(1.6, len(y_order) * max(0.34, 0.12 * len(hues) + 0.16) + 0.7)
-    R = _R(d0, R)
-    _unique(d0, [y, hue, row, col])
-    fig, axes = _column(len(rows) * len(colspec), (width, height))
-    pos = {v: i for i, v in enumerate(y_order)}
+    hue_order = hue_order or order_of(summary[hue])
+    hues = [h for h in hue_order if (summary[hue] == h).any()]
+    x_order = x_order or list(dict.fromkeys(summary[x]))
+    metrics = [metrics] if isinstance(metrics, str) else list(metrics)
+    rows = row_order or (list(dict.fromkeys(summary[row])) if row else [None])
+    cols = col_order or (list(dict.fromkeys(summary[col])) if col else [None])
+    R = _R(summary, R)
+    _unique(summary, [x, hue, row, col])
+    pos = {v: i for i, v in enumerate(x_order)}
+    off = {h: (k - (len(hues) - 1) / 2) * 0.7 / len(hues) for k, h in enumerate(hues)}
+    color = {h: ((styles or {}).get(h) or style(h, hue_order))["color"] for h in hues}
+    w = min(max(6.4 / len(cols), 0.9 * len(x_order) + 0.6), 14 / len(cols))
+    nrow = len(rows) * len(metrics)
+    fig, axes = _subplots(nrow, len(cols), figsize=(w * len(cols), height * nrow + 0.9), squeeze=False, sharey="row")
     used = set()
-    for i, rv in enumerate(rows):
-        for j, (m, cv) in enumerate(colspec):
-            ax, spec = axes[i * len(colspec) + j], _spec(m, labels)
-            ax.grid(axis="y", visible=False)
-            ax.grid(axis="x", visible=True)
-            for k in range(len(y_order)):
-                if k % 2 == 0:
-                    ax.axhspan(k - 0.5, k + 0.5, color="#fafafa", lw=0, zorder=0)
-            d = d0 if rv is None else d0[d0[row] == rv]
-            d = d if cv is None else d[d[col] == cv]
-            for k, h in enumerate(hues):
-                st = (styles or {}).get(h) or style(h, hue_order)
-                g = d[(d[hue] == h) & d[y].isin(list(pos))].dropna(subset=[m])
-                if g.empty:
-                    continue
-                yy = g[y].map(pos).to_numpy(float) + (k - (len(hues) - 1) / 2) * band
-                kw = _kw(st, ms=6.5)
-                kw["ls"] = ""
+
+    def pick(d, rv, cv, h=None):
+        """Các dòng của d thuộc ô (rv, cv) và series h; cột không có trong d thì không lọc."""
+        for key, val in ((row, rv), (col, cv), (hue, h)):
+            if key and val is not None and key in d:
+                d = d[d[key] == val]
+        return d[d[x].isin(x_order)]
+
+    for i, (rv, m) in enumerate((rv, m) for rv in rows for m in metrics):
+        spec = _spec(m, labels)
+        for ax, cv in zip(axes[i], cols):
+            for k in range(0, len(x_order), 2):
+                ax.axvspan(k - 0.5, k + 0.5, color="#fafafa", lw=0, zorder=0)
+            for h in hues:
+                g = pick(summary, rv, cv, h).dropna(subset=[m])
+                kw = {**_kw(dict(color=color[h]), ms=7), "ls": "", "zorder": 3}
                 err = spec.get("err")
+                xs = g[x].map(pos).to_numpy(float) + off[h]
                 if err and err in g and g[err].notna().any():
-                    ax.errorbar(g[m], yy, xerr=config.Z * g[err], elinewidth=1.1, zorder=3, **kw)
+                    ax.errorbar(xs, g[m], yerr=config.Z * g[err], elinewidth=1.3, **kw)
                 else:
-                    ax.plot(g[m], yy, zorder=3, **kw)
+                    ax.plot(xs, g[m], **kw)
                 if marks is not None and m in ("bias", "abs_bias"):
-                    e = marks[(marks[hue] == h) & marks[y].isin(list(pos))]
-                    if row and row in e:
-                        e = e[e[row] == rv]
-                    if col and col in e:
-                        e = e[e[col] == cv]
+                    e = pick(marks, rv, cv, h)
                     if len(e):
-                        ye = e[y].map(pos).to_numpy(float) + (k - (len(hues) - 1) / 2) * band
-                        ax.plot(e["value"], ye, ls="", marker="|", ms=11, mew=2, color=INK, zorder=4)
+                        ax.plot(e[x].map(pos).to_numpy(float) + off[h], e["value"], ls="", marker="_", ms=11, mew=2,
+                                color=INK, zorder=4)
                         used.add("mark")
-            _decorate(ax, spec, R, d[m] if m in d else [], vertical=True)
-            ax.set_yticks(range(len(y_order)), [(y_labels or {}).get(v, lab(v)) for v in y_order])
-            ax.set_ylim(len(y_order) - 0.5, -0.5)
-            ax.spines["left"].set_visible(False)
-            ax.tick_params(axis="y", length=0)
-            head = spec["label"] if cv is None else f"{spec['label']} · {lab(cv)}"
-            ax.set_title(head if rv is None else f"{_tag(row, rv, lab)} · {head}")
-    handles = [_handle(lab(h), (styles or {}).get(h) or style(h, hue_order)) for h in hues]
-    if any(_spec(m).get("band") for m, _ in colspec) and R:
+            _decorate(ax, spec, R, pick(summary, rv, None)[m])
+            _cat_axis(ax, [(x_labels or {}).get(v, lab(v)) for v in x_order], w / len(x_order) * 0.9)
+            ax.set_xlim(-0.5, len(x_order) - 0.5)
+            ax.set_title(" · ".join(_tag(key, v, lab) for key, v in ((row, rv), (col, cv)) if key) or spec["label"])
+        axes[i][0].set_ylabel(spec["label"])
+    handles = [_handle(lab(h), dict(color=color[h], ls="")) for h in hues]
+    if any(_spec(m).get("band") for m in metrics) and R:
         handles.append(Patch(color=SHADE, label=f"0.95 ± 2 MC-SE (R = {R:,})"))
     if "mark" in used:
-        handles.append(Line2D([], [], color=INK, ls="", marker="|", ms=11, mew=2, label=mark_label))
+        handles.append(Line2D([], [], color=INK, ls="", marker="_", ms=11, mew=2, label=mark_label))
     _legend(fig, handles)
     _title(fig, title)
     return fig
@@ -447,10 +528,19 @@ def box_grid(raw: pd.DataFrame, x: str = "n", hue: str = "estimator", facet: str
              hue_order=None, facet_order=None, ncols: int = 1, centered: bool = True, lines=None, styles=None,
              title: str = "", whis=(2.5, 97.5), panel_size=(4.2, 2.9), sharey: bool = True, names=None):
     """
-    Boxplot ước lượng qua các rep hợp lệ (râu: phân vị 2.5-97.5%, chấm = trung bình). Trục x = giá trị của x,
-    các hộp trong một nhóm = các hue; mỗi ô một giá trị facet.
-    centered=True vẽ (ước lượng − giá trị thật của dòng) nên đúng cả khi estimand khác nhau (ATE/ATO/trim);
-    centered=False vẽ ước lượng và đường giá trị thật trung bình của ô. lines: {facet: [(y, nhãn), ...]}.
+    Boxplot ước lượng qua các lần lặp hợp lệ: râu = phân vị 2.5-97.5%, chấm rỗng = trung bình; mỗi ô một giá trị facet.
+
+    Tham số:
+        raw: kết quả từng lần lặp (cột est, truth, status và các cột x, hue, facet).
+        x: cột trên trục x; hue: cột quyết định màu hộp (trùng x thì mỗi nhóm một hộp); facet: cột tách ô.
+        x_order, hue_order, facet_order: thứ tự hiển thị.
+        ncols: số ô trên một hàng (mặc định xếp dọc).
+        centered: True vẽ ước lượng − giá trị thật của từng dòng (đúng cả khi estimand khác nhau: ATE, ATO, trim);
+            False vẽ ước lượng và đường giá trị thật trung bình của ô.
+        lines: {facet: [(y, chú thích), ...]}, đường ngang thêm vào ô.
+        styles, names: style và nhãn thay thế.
+        whis: hai phân vị của râu; panel_size: (rộng, cao) mỗi ô, inch; sharey: các ô chung trục y.
+    Trả về: Figure.
     """
     lab = _labeler(names)
     ok = raw[raw["status"].eq("ok") & np.isfinite(raw["est"])].copy()
@@ -515,8 +605,18 @@ def box_grid(raw: pd.DataFrame, x: str = "n", hue: str = "estimator", facet: str
 
 
 def hist_grid(raw: pd.DataFrame, by: str = "estimator", row: str | None = "n", order=None, row_order=None,
-              bins: int = 40, title: str = "", panel_size=(2.9, 2.1)):
-    """Histogram ước lượng qua các rep, mỗi ô một estimator (cột) và một n (hàng); ghi bias và SD trong ô."""
+              bins: int = 40, title: str = "", panel_size=(2.9, 2.4)):
+    """
+    Histogram ước lượng qua các lần lặp hợp lệ, mỗi ô một giá trị của by; ghi bias và SD trong ô, vạch đứt = giá trị thật.
+
+    Tham số:
+        raw: kết quả từng lần lặp (cột est, truth, status và các cột by, row).
+        by, order: cột tách ô và thứ tự các ô.
+        row, row_order: cột tách nhóm ô (ví dụ n); các ô cùng nhóm chung trục. row=None: chỉ một nhóm.
+        bins: số cột của histogram (phần ngoài phân vị 0.5-99.5% của nhóm không vẽ).
+        panel_size: (rộng, cao) mỗi ô, inch.
+    Trả về: Figure.
+    """
     ok = raw[raw["status"].eq("ok") & np.isfinite(raw["est"])]
     order = order or order_of(ok[by])
     rows = row_order or (sorted(ok[row].unique()) if row else [None])
@@ -531,27 +631,24 @@ def hist_grid(raw: pd.DataFrame, by: str = "estimator", row: str | None = "n", o
                 ax.sharex(axes[i * len(order)])
                 ax.sharey(axes[i * len(order)])
             g = d[d[by] == h]
-            c = style(h, order)["color"]
             if len(g):
-                cnt, _ = np.histogram(g["est"], edges)   # ngoài phân vị 0.5-99.5% của hàng thì không vẽ
-                ax.stairs(cnt, edges, fill=True, color=to_rgba(c, 0.18))
-                ax.stairs(cnt, edges, color=c, lw=1.4)
-                truth = float(g["truth"].mean())
-                ax.axvline(truth, color=INK, lw=1, ls=(0, (4, 3)))
+                _hist_bars(ax, np.histogram(g["est"], edges)[0], edges, style(h, order)["color"], 0.6)
+                ax.axvline(float(g["truth"].mean()), color=INK, lw=1.4, ls=(0, (4, 3)), zorder=3)
                 err = g["est"] - g["truth"]
-                ax.text(0.03, 0.95, f"bias {err.mean():+.3f}\nSD {g['est'].std(ddof=1):.3f}", transform=ax.transAxes,
-                        va="top", fontsize=7.5, color=INK_2)
+                ax.text(0.02, 0.95, f"bias {err.mean():+.3f}\nSD {g['est'].std(ddof=1):.3f}", transform=ax.transAxes,
+                        va="top", fontsize=8, color=INK)
             ax.set_title(label(h) if rv is None else f"{_tag(row, rv, label)} · {label(h)}")
-            ax.grid(axis="y", visible=False)
-            ax.set_yticks([])
-            ax.spines["left"].set_visible(False)
-    _legend(fig, [Line2D([], [], color=INK, lw=1, ls=(0, (4, 3)), label="giá trị thật")])
+            ax.set_xlabel("Ước lượng ATE")
+            ax.set_ylabel("Số lần lặp")
+            _bold_ticks(ax)
+    _legend(fig, [Line2D([], [], color=INK, lw=1.4, ls=(0, (4, 3)), label="giá trị thật")])
     _title(fig, title)
     return fig
 
 
 # ------------------------------------------------------------------ bảng màu
 def _norm(metric, v, log=False, center=None):
+    """Thang màu (norm, colormap) theo metric: coverage quanh 0.95, bias quanh 0, còn lại một màu (log nếu log=True)."""
     v = v[np.isfinite(v)]
     if not len(v):
         return Normalize(0, 1), SEQUENTIAL
@@ -567,6 +664,7 @@ def _norm(metric, v, log=False, center=None):
 
 
 def _cell_text(ax, v, norm, cmap, fmt):
+    """Ghi số vào từng ô của heatmap; chữ trắng trên ô đậm, chữ đen trên ô nhạt."""
     for (i, j), x in np.ndenumerate(v):
         if np.isfinite(x):
             r, g, b, _ = cmap(norm(x))
@@ -575,22 +673,28 @@ def _cell_text(ax, v, norm, cmap, fmt):
 
 
 def heatmap(pivot: pd.DataFrame, metric: str = "bias", ax=None, title: str = "", fmt: str | None = None,
-            log: bool = False, norm=None, cmap=None, row_groups=None, cbar: bool = True):
+            log: bool = False, row_groups=None):
     """
-    Bảng màu có ghi số. bias: thang phân kỳ quanh 0 (âm đỏ, dương xanh); coverage: đỏ dưới 0.95, xanh nhạt trên;
-    metric khác: thang một màu (log=True cho RMSE trải nhiều bậc). row_groups: số hàng mỗi nhóm (vạch trắng ngăn).
+    Bảng màu có ghi số, thang màu riêng kèm thanh màu bên cạnh; tên cột viết ngang.
+    bias: thang phân kỳ quanh 0 (âm đỏ, dương xanh); coverage: đỏ dưới 0.95, xanh nhạt trên; metric khác: thang một màu.
+
+    Tham số:
+        pivot: bảng số, hàng và cột là hàng và cột của bảng màu.
+        metric: tên metric, quyết định thang màu và tiêu đề mặc định.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng.
+        fmt: định dạng số trong ô, ví dụ "{:.2f}".
+        log: thang màu log, dùng cho RMSE trải nhiều bậc.
+        row_groups: số hàng của từng nhóm, vẽ vạch trắng ngăn giữa các nhóm.
+    Trả về: Figure.
     """
     v = pivot.to_numpy(float)
-    own = ax is None
-    if own:
-        fig, ax = _subplots(figsize=(0.85 * v.shape[1] + 2.6, 0.34 * v.shape[0] + 1.3))
+    if ax is None:
+        _, ax = _subplots(figsize=(max(0.85 * v.shape[1] + 2.6, 6.4), 0.34 * v.shape[0] + 1.5))
     fig = ax.figure
-    if norm is None:
-        norm, cmap = _norm(metric, v, log)
+    norm, cmap = _norm(metric, v, log)
     im = ax.imshow(np.ma.masked_invalid(v), cmap=cmap, norm=norm, aspect="auto")
     _cell_text(ax, v, norm, cmap, fmt or ("{:+.3f}" if metric in ("bias", "bias_large") else "{:.3f}"))
-    ax.set_xticks(range(v.shape[1]), [label(c) for c in pivot.columns], rotation=30 if v.shape[1] > 5 else 0,
-                  ha="right" if v.shape[1] > 5 else "center")
+    _cat_axis(ax, [label(c) for c in pivot.columns], (fig.get_figwidth() - 2.6) / v.shape[1])
     ax.set_yticks(range(v.shape[0]), [label(r) if not isinstance(r, tuple) else " · ".join(map(label, r))
                                       for r in pivot.index])
     ax.tick_params(length=0)
@@ -600,15 +704,28 @@ def heatmap(pivot: pd.DataFrame, metric: str = "bias", ax=None, title: str = "",
     for b in np.cumsum(row_groups or [])[:-1]:
         ax.axhline(b - 0.5, color=SURFACE, lw=2.5)
     ax.set_title(title or _spec(metric)["label"].split(" ±")[0])
-    if own and cbar:
-        fig.colorbar(im, ax=ax, shrink=0.8, pad=0.02).outline.set_visible(False)
+    cb = fig.colorbar(im, ax=ax, shrink=0.9, pad=0.02)
+    cb.outline.set_visible(False)
+    if isinstance(norm, LogNorm):   # vạch mặc định của thang log quá thưa khi khoảng giá trị hẹp
+        at = np.geomspace(norm.vmin, norm.vmax, 5)
+        cb.set_ticks(at, labels=[f"{t:.2g}" for t in at])
+        cb.minorticks_off()
     return fig
 
 
 def heatmap_grid(summary: pd.DataFrame, value: str, index, columns: str, panel: str, index_order=None,
                  columns_order=None, panel_order=None, title: str = "", fmt: str | None = None, log: bool = False,
                  row_groups=None):
-    """Một heatmap cho mỗi giá trị panel (cùng thang màu, một colorbar); hàng = index (một hoặc nhiều cột), cột = columns."""
+    """
+    Mỗi giá trị của panel một heatmap riêng, có thang màu và thanh màu riêng.
+
+    Tham số:
+        summary: bảng metrics.summarize; value là metric đem tô màu.
+        index: một hoặc nhiều cột làm hàng; columns: cột làm cột của bảng màu; panel: cột tách bảng.
+        index_order, columns_order, panel_order: thứ tự hiển thị.
+        fmt, log, row_groups: như heatmap.
+    Trả về: Figure.
+    """
     panels = panel_order or list(dict.fromkeys(summary[panel]))
     idx = [index] if isinstance(index, str) else list(index)
     piv = {}
@@ -619,48 +736,58 @@ def heatmap_grid(summary: pd.DataFrame, value: str, index, columns: str, panel: 
         if columns_order is not None:
             t = t.reindex(columns=columns_order)
         piv[p] = t
-    allv = np.concatenate([t.to_numpy(float).ravel() for t in piv.values()])
-    norm, cmap = _norm(value, allv, log)
     nrow, ncol = max(t.shape[0] for t in piv.values()), max(t.shape[1] for t in piv.values())
-    fig, axes = _subplots(len(panels), 1, figsize=(0.8 * ncol + 4.0, (0.3 * nrow + 1.1) * len(panels) + 0.6),
-                             squeeze=False)
+    fig, axes = _subplots(len(panels), 1, figsize=(max(0.85 * ncol + 4.0, 6.4), (0.32 * nrow + 1.2) * len(panels) + 0.6),
+                          squeeze=False)
     for ax, p in zip(axes.flat, panels):
-        heatmap(piv[p], value, ax=ax, title=label(p), fmt=fmt, norm=norm, cmap=cmap, row_groups=row_groups, cbar=False)
-    sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
-    fig.colorbar(sm, ax=axes, shrink=0.7, pad=0.01).outline.set_visible(False)
+        heatmap(piv[p], value, ax=ax, title=label(p), fmt=fmt, log=log, row_groups=row_groups)
     _title(fig, title)
     return fig
 
 
 # ------------------------------------------------------------------ so sánh hai trạng thái, phân tán, cột
-def dumbbell(df: pd.DataFrame, y: str, a: str, b: str, labels=("trước", "sau"), ax=None, color=AFTER,
-             ref=None, title: str = "", xlabel: str = "", y_labels=None):
-    """Mỗi hàng một y: chấm rỗng = a, chấm đặc = b, nối bằng đoạn xám (ví dụ SMD trước/sau, tập cơ sở/sau khi thêm biến)."""
+def dumbbell(df: pd.DataFrame, y: str, a: str, b: str, labels=("trước", "sau"), ax=None, ref=None, title: str = "",
+             xlabel: str = "", y_labels=None):
+    """
+    So sánh hai trạng thái: mỗi hàng một y, chấm xanh dương = a, chấm đỏ = b, nối bằng đoạn xám.
+
+    Tham số:
+        df: bảng có các cột y, a, b.
+        labels: chú thích của a và b.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
+        ref: đường tham chiếu dọc (ví dụ 0.1).
+        y_labels: {giá trị của y: nhãn}.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
-        fig, ax = _subplots(figsize=(5.2, 0.38 * len(df) + 1.2))
+        _, ax = _subplots(figsize=(6.4, 0.38 * len(df) + 1.5))
     yy = np.arange(len(df))
     ax.hlines(yy, df[a], df[b], color=LINK, lw=2.4, zorder=1)
-    ax.plot(df[a], yy, ls="", marker="o", ms=7, mfc=SURFACE, mec=BEFORE, mew=1.6, zorder=3, label=labels[0])
-    ax.plot(df[b], yy, ls="", marker="o", ms=7, mfc=color, mec=SURFACE, mew=1, zorder=4, label=labels[1])
+    for c, color, name, z in ((a, BEFORE, labels[0], 3), (b, AFTER, labels[1], 4)):
+        ax.plot(df[c], yy, **{**_kw(dict(color=color), ms=8), "ls": ""}, label=name, zorder=z)
     if ref is not None:
         _ref(ax, ref, vertical=True)
-    ax.set_yticks(yy, [(y_labels or {}).get(v, label(v)) for v in df[y]])
-    ax.set_ylim(len(df) - 0.5, -0.5)
-    ax.grid(axis="y", visible=False)
-    ax.grid(axis="x", visible=True)
-    ax.spines["left"].set_visible(False)
-    ax.tick_params(axis="y", length=0)
+    _rows_axis(ax, [(y_labels or {}).get(v, label(v)) for v in df[y]])
     ax.set_xlabel(xlabel)
     ax.set_title(title)
     if own:
-        ax.legend(loc="best")
+        _legend(ax.figure, ax.get_legend_handles_labels()[0])
     return ax.figure
 
 
 def quadrant(df: pd.DataFrame, x: str, y: str, text: str, xcut=None, ycut=None, notes=None, ax=None,
              xlabel: str = "", ylabel: str = "", title: str = ""):
-    """Phân tán có nhãn trực tiếp và đường chia góc phần tư; notes: {(x_frac, y_frac): chú thích}."""
+    """
+    Biểu đồ phân tán có nhãn trực tiếp từng điểm và hai đường chia bốn góc.
+
+    Tham số:
+        df: mỗi dòng một điểm; x, y, text: tên cột hoành độ, tung độ và nhãn.
+        xcut, ycut: vị trí hai đường chia; None thì không vẽ.
+        notes: {(x, y): chú thích}, tọa độ theo tỉ lệ của ô (0-1).
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
         fig, ax = _subplots(figsize=(6.4, 4.2))
@@ -684,11 +811,21 @@ def quadrant(df: pd.DataFrame, x: str, y: str, text: str, xcut=None, ycut=None, 
 
 
 def grouped_bars(df: pd.DataFrame, x: str, hue: str, value: str, ax=None, x_order=None, hue_order=None, colors=None,
-                 fmt: str = "{:.3f}", title: str = "", ylabel: str = "", annotate: bool = True):
-    """Cột nhóm, cột mảnh có khe trắng; số ghi trên đầu cột (ít cột nên ghi đủ)."""
-    own = ax is None
-    if own:
-        fig, ax = _subplots(figsize=(5, 3.2))
+                 fmt: str = "{:.3f}", title: str = "", ylabel: str = "", annotate: bool = True, ref=None):
+    """
+    Cột nhóm, ghi số trên đầu cột, chú thích màu nằm ngay trong ô (phía trên các cột).
+
+    Tham số:
+        df: bảng dài, mỗi (x, hue) một dòng; value là chiều cao cột.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng.
+        x_order, hue_order: thứ tự nhóm và thứ tự cột trong nhóm.
+        colors: {hue: màu} thay cho style().
+        fmt, annotate: định dạng số trên đầu cột; annotate=False thì không ghi.
+        ref: đường tham chiếu ngang (ví dụ ngưỡng 0.1).
+    Trả về: Figure.
+    """
+    if ax is None:
+        _, ax = _subplots(figsize=(6.4, 3.2))
     x_order = x_order or list(dict.fromkeys(df[x]))
     hue_order = hue_order or list(dict.fromkeys(df[hue]))
     width = min(0.36, 0.8 / len(hue_order))
@@ -702,103 +839,120 @@ def grouped_bars(df: pd.DataFrame, x: str, hue: str, value: str, ax=None, x_orde
                 if np.isfinite(v):
                     ax.annotate(fmt.format(v), (xi, v), xytext=(0, 3), textcoords="offset points", ha="center",
                                 va="bottom", fontsize=7.5, color=INK)
+    if ref is not None:
+        _ref(ax, ref)
     ax.set_xticks(range(len(x_order)), [label(v) for v in x_order])
-    ax.grid(axis="x", visible=False)
     ax.set_ylabel(ylabel)
     ax.set_title(title)
-    ax.margins(y=0.12)
-    if own:
-        ax.legend(loc="best")
+    ax.margins(y=0.3)   # chừa chỗ phía trên cột cho chú thích
+    ax.legend(loc="upper center", ncol=len(hue_order))
     return ax.figure
 
 
 # ------------------------------------------------------------------ dữ liệu một mẫu
-def _kde(x, grid):
-    """KDE Gauss, băng thông Silverman với thước đo bền min(SD, IQR/1.34) để không phình khi đuôi dày."""
+def _density(x, lo, hi, m: int = 512):
+    """
+    Đường mật độ trơn (nhân Gauss) của x trên [lo, hi]; trả (lưới, mật độ).
+    Băng thông Silverman với thước đo bền min(SD, IQR/1.34) để không phình khi đuôi dày; x chỉ có vài giá trị rời rạc
+    thì dùng băng thông hẹp để thấy đúng từng giá trị. Gộp vào m ô trước khi làm trơn nên nhanh cả khi n = 200.000.
+    """
     x = np.asarray(x, float)
+    step = (hi - lo) / m
     q75, q25 = np.percentile(x, [75, 25])
-    scale = min(x.std(ddof=1), (q75 - q25) / 1.34) or x.std(ddof=1) or 1.0
-    h = 0.9 * scale * len(x) ** (-1 / 5)
-    out = np.zeros_like(grid)
-    for i in range(0, len(grid), 200):
-        z = (grid[i:i + 200, None] - x[None, :]) / h
-        out[i:i + 200] = np.exp(-0.5 * z ** 2).sum(1)
-    return out / (len(x) * h * np.sqrt(2 * np.pi))
+    h = 0.9 * (min(x.std(), (q75 - q25) / 1.34) or x.std()) * len(x) ** -0.2
+    if len(np.unique(x)) <= 50:
+        h = 0.01 * (hi - lo)
+    dens = np.histogram(x, m, (lo, hi))[0] / (len(x) * step)
+    return lo + (np.arange(m) + 0.5) * step, gaussian_filter1d(dens, max(h / step, 1.0), mode="reflect")
 
 
-def dist_by_group(x, a=None, ax=None, bins: int = 50, title: str = "", xlabel: str = "", kde: bool = True,
-                  clip=(0.5, 99.5), edges=None):
-    """Mật độ một biến: không có a -> một histogram + KDE; có a -> hai histogram chồng (A=1 xanh, A=0 cam)."""
+def dist_by_group(x, a=None, name: str = "", ax=None, bins: int = 40, title: str = "", xlabel: str = "Giá trị",
+                  edges=None):
+    """
+    Histogram chuẩn hóa của một biến: cột viền đen, trục y là tần suất chuẩn hóa.
+    Không có a: một histogram kèm đường mật độ đỏ nét đứt. Có a: hai histogram chồng nhau, A = 1 xanh lá, A = 0 cam.
+
+    Tham số:
+        x: giá trị của biến; a: nhóm điều trị 0/1 (tùy chọn).
+        name: tên biến, dùng cho tiêu đề mặc định "Biểu đồ phân phối của biến <name>".
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng (kèm chú thích khi có a).
+        bins: số cột, chia đều từ phân vị 0.5% đến 99.5% (đuôi ngoài khoảng này không vẽ).
+        edges: mép các cột, dùng khi cần nhiều ô chung thang; có edges thì bỏ qua bins.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
-        fig, ax = _subplots(figsize=(4, 2.6))
+        _, ax = _subplots(figsize=(6.4, 3.8))
     x = np.asarray(x, float)
     if edges is None:
-        lo, hi = np.percentile(x, clip)
-        edges = np.linspace(lo, hi, bins + 1)
-    groups = [(None, CATEGORICAL[0])] if a is None else [(1, TREAT[1]), (0, TREAT[0])]
-    for t, c in groups:
-        v = x if t is None else x[np.asarray(a) == t]
-        dens, _ = np.histogram(v, edges, density=True)
-        ax.stairs(dens, edges, fill=True, color=to_rgba(c, 0.16))
-        ax.stairs(dens, edges, color=c, lw=1.3 if t is None and kde else 1.6,
-                  label=None if t is None else f"A = {t}")
-        if kde and t is None:
-            grid = np.linspace(edges[0], edges[-1], 300)
-            ax.plot(grid, _kde(v, grid), color=INK, lw=1.2)
+        edges = np.linspace(*np.percentile(x, [0.5, 99.5]), bins + 1)
+    if a is None:
+        _hist_bars(ax, np.histogram(x, edges, density=True)[0], edges, HIST)
+        ax.plot(*_density(x, edges[0], edges[-1]), color=RED, lw=1.8, ls="--", zorder=3)
+    else:
+        for t in (1, 0):
+            _hist_bars(ax, np.histogram(x[np.asarray(a) == t], edges, density=True)[0], edges, TREAT[t], 0.5, f"A = {t}")
     ax.set_xlim(edges[0], edges[-1])
-    ax.set_yticks([])
-    ax.spines["left"].set_visible(False)
-    ax.grid(axis="y", visible=False)
     ax.set_xlabel(xlabel)
-    ax.set_title(title)
+    ax.set_ylabel("Tần suất chuẩn hóa")
+    ax.set_title(title or f"Biểu đồ phân phối của biến {name}" + (" theo nhóm" if a is not None else ""))
+    _bold_ticks(ax)
+    if own and a is not None:
+        _legend(ax.figure, PS_HANDLES[:2])
     return ax.figure
 
 
-PS_HANDLES = [Patch(facecolor=to_rgba(TREAT[1], 0.55), edgecolor=TREAT[1], label="A = 1 (phía trên)"),
-              Patch(facecolor=to_rgba(TREAT[0], 0.55), edgecolor=TREAT[0], label="A = 0 (phía dưới)"),
-              Patch(color=SHADE, label=f"ê < {E_CUT:g} hoặc ê > {1 - E_CUT:g}")]
+PS_HANDLES = [Patch(facecolor=to_rgba(TREAT[1], 0.45), edgecolor=TREAT[1], label="A = 1"),
+              Patch(facecolor=to_rgba(TREAT[0], 0.45), edgecolor=TREAT[0], label="A = 0"),
+              Patch(color=OVERLAP, label="Overlap")]
 
 
-def ps_overlap(a, e, ax=None, title: str = "", bins: int = 40, stats: bool = True, xlabel: str = "ê(X)"):
-    """Histogram mật độ của e đối xứng: A=1 phía trên, A=0 phía dưới; tô xám vùng e cực đoan; ghi ESS/n và max w."""
+def ps_overlap(a, e, ax=None, title: str = "Vùng chồng lấp propensity score giữa hai nhóm", xlabel: str = "ê(X)"):
+    """
+    Biểu đồ vùng chồng lấp: mật độ của propensity score ở nhóm A = 1 (xanh lá) và A = 0 (cam); phần chung của hai
+    vùng, min(mật độ A = 1, mật độ A = 0), tô màu riêng là overlap.
+
+    Tham số:
+        a: nhóm điều trị 0/1; e: propensity score thật hoặc ước lượng, None thì ô ghi "PS lỗi".
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
-        fig, ax = _subplots(figsize=(4.4, 2.8))
-    ax.axvspan(0, E_CUT, color=SHADE, lw=0, zorder=0)
-    ax.axvspan(1 - E_CUT, 1, color=SHADE, lw=0, zorder=0)
-    ax.grid(False)
+        _, ax = _subplots(figsize=(6.4, 3.8))
     if e is None:
         ax.text(0.5, 0.5, "PS lỗi", transform=ax.transAxes, ha="center", va="center", color=INK_2)
-        ax.set_yticks([])
     else:
         a, e = np.asarray(a), np.asarray(e, float)
-        edges = np.linspace(0, 1, bins + 1)
-        for t, sign in ((1, 1), (0, -1)):
-            dens, _ = np.histogram(e[a == t], edges, density=True)
-            ax.bar(edges[:-1], sign * dens, width=np.diff(edges), align="edge", color=to_rgba(TREAT[t], 0.55),
-                   edgecolor=SURFACE, lw=0.6, zorder=2)
-            ax.stairs(sign * dens, edges, baseline=0, color=TREAT[t], lw=1.1, zorder=3)
-        ax.axhline(0, color=INK_2, lw=0.8, zorder=4)
-        top = np.abs(ax.get_ylim()).max()
-        ax.set_ylim(-top, top)
-        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{abs(v):g}"))
-        if stats and np.all((e > 0) & (e < 1)):
-            w = a / e + (1 - a) / (1 - e)
-            ess = w.sum() ** 2 / (w @ w) / len(w)
-            ax.text(0.03, 0.96, f"ESS/n = {ess:.0%}\nmax w = {w.max():,.0f}", transform=ax.transAxes, va="top",
-                    fontsize=7.5, color=INK_2)
+        dens = {}
+        for t in (1, 0):
+            grid, dens[t] = _density(e[a == t], 0, 1)
+            ax.fill_between(grid, dens[t], color=to_rgba(TREAT[t], 0.45), lw=0, zorder=2)
+            ax.plot(grid, dens[t], color=TREAT[t], lw=1.8, zorder=4)
+        ax.fill_between(grid, np.minimum(dens[1], dens[0]), color=OVERLAP, lw=0, zorder=3)
+        ax.set_ylim(0, None)
     ax.set_xlim(0, 1)
+    ax.tick_params(axis="x", labelbottom=True)
     ax.set_xlabel(xlabel)
+    ax.set_ylabel("Mật độ")
     ax.set_title(title)
     if own:
-        ax.legend(handles=PS_HANDLES, loc="upper right", fontsize=7.5)
+        _legend(ax.figure, PS_HANDLES)
     return ax.figure
 
 
 def ps_grid(fits: dict, rows, cols, row_label=None, col_label=None, title: str = "", panel_size=(3.0, 2.0),
             xlabel: str = "ê(X)"):
-    """fits[(row, col)] = (a, e). Lưới ps_overlap: hàng = rows (ví dụ n), cột = cols (ví dụ analysis)."""
+    """
+    Lưới ps_overlap xếp dọc, mỗi ô một cặp (row, col).
+
+    Tham số:
+        fits: {(row, col): (a, e)}; thiếu hoặc e = None thì ô ghi "PS lỗi".
+        rows, cols: thứ tự giá trị của row (ví dụ n) và col (ví dụ analysis).
+        row_label, col_label: hàm tạo nhãn, mặc định label().
+        panel_size: (rộng, cao) mỗi ô, inch; xlabel: tên trục x.
+    Trả về: Figure.
+    """
     fig, axes = _column(len(rows) * len(cols), panel_size)
     for i, r in enumerate(rows):
         for j, c in enumerate(cols):
@@ -811,7 +965,16 @@ def ps_grid(fits: dict, rows, cols, row_label=None, col_label=None, title: str =
 
 
 def ps_lines(es: dict, ax=None, title: str = "", ordinal: bool = True, bins: int = 40, xlabel: str = "e(X)"):
-    """Mật độ e của nhiều kịch bản trên cùng trục (đường bậc thang); ordinal=True dùng thang một màu theo thứ tự."""
+    """
+    Mật độ e(X) của nhiều kịch bản trên cùng một ô, mỗi kịch bản một đường bậc thang.
+
+    Tham số:
+        es: {tên kịch bản: mảng e}.
+        ordinal: True dùng thang một màu theo thứ tự (kịch bản có bậc), False mỗi kịch bản một màu.
+        bins: số khoảng chia trên [0, 1].
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
         fig, ax = _subplots(figsize=(5, 3))
@@ -832,31 +995,41 @@ def ps_lines(es: dict, ax=None, title: str = "", ordinal: bool = True, bins: int
     return ax.figure
 
 
-def overview_grid(dfs: dict, covariate: str = "X2", e_col: str = "e", title: str = "", panel_size=(2.7, 1.9)):
-    """Hai hàng cho mỗi kịch bản (cột): phân phối covariate theo nhóm điều trị và e(X) thật theo nhóm."""
+def overview_grid(dfs: dict, covariate: str = "X2", e_col: str = "e", title: str = "", panel_size=(2.7, 2.3)):
+    """
+    Tổng quan các kịch bản: nửa trên là phân phối của covariate theo nhóm điều trị, nửa dưới là vùng chồng lấp của
+    e(X) thật; mỗi ô một kịch bản, các ô covariate chung trục x.
+
+    Tham số:
+        dfs: {tên kịch bản: DataFrame có cột covariate, A và e_col}.
+        panel_size: (rộng, cao) mỗi ô, inch.
+    Trả về: Figure.
+    """
     names = list(dfs)
-    allx = np.concatenate([d[covariate].to_numpy(float) for d in dfs.values()])
-    lo, hi = np.percentile(allx, [0.5, 99.5])
-    edges = np.linspace(lo, hi, 50)
+    edges = np.linspace(*np.percentile(np.concatenate([d[covariate].to_numpy(float) for d in dfs.values()]), [0.5, 99.5]), 41)
     fig, axes = _column(2 * len(names), panel_size, extra=1.0)
-    k = len(names)   # nửa trên: phân phối covariate của mọi kịch bản; nửa dưới: e(X) thật
     for j, name in enumerate(names):
         d = dfs[name]
-        dist_by_group(d[covariate], d["A"], ax=axes[j], edges=edges, kde=False, xlabel=covariate,
+        dist_by_group(d[covariate], d["A"], ax=axes[j], edges=edges, xlabel=covariate,
                       title=f"{label(name)} · phân phối {covariate} theo nhóm")
-        ps_overlap(d["A"], d[e_col], ax=axes[k + j], stats=False, xlabel="e(X) thật",
+        ps_overlap(d["A"], d[e_col], ax=axes[len(names) + j], xlabel="e(X) thật",
                    title=f"{label(name)} · e(X) thật theo nhóm")
-        if j:
-            axes[j].sharex(axes[0])
-    _legend(fig, [Patch(facecolor=to_rgba(TREAT[1], 0.3), edgecolor=TREAT[1], label="A = 1"),
-                  Patch(facecolor=to_rgba(TREAT[0], 0.3), edgecolor=TREAT[0], label="A = 0"),
-                  PS_HANDLES[2]], ncol=3)
+    _legend(fig, PS_HANDLES)
     _title(fig, title)
     return fig
 
 
 def weighted_density(x, weights: dict, ax=None, bins=None, title: str = "", xlabel: str = "", colors=None):
-    """Mật độ của x dưới nhiều bộ trọng số: khóa đầu tiên (thường là tổng thể, w=None) tô nền, các khóa sau là đường."""
+    """
+    Mật độ của x dưới nhiều bộ trọng số: khóa đầu tiên tô nền xám, các khóa sau là đường.
+
+    Tham số:
+        x: giá trị của biến; weights: {tên: trọng số}, None là không trọng số (thường là tổng thể, đặt đầu tiên).
+        bins: mép các khoảng; None thì chia 60 điểm từ phân vị 0.5% đến 99.5%.
+        colors: {tên: màu} cho các đường.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
         fig, ax = _subplots(figsize=(4.6, 3))
@@ -880,155 +1053,140 @@ def weighted_density(x, weights: dict, ax=None, bins=None, title: str = "", xlab
     return ax.figure
 
 
-LOVE_HANDLES = [Line2D([], [], ls="", marker="o", ms=7, mfc=SURFACE, mec=BEFORE, mew=1.6, label="trước gán trọng số"),
-                Line2D([], [], ls="", marker="o", ms=7, mfc=AFTER, mec=SURFACE, label="sau IPW"),
-                Line2D([], [], color=INK_2, lw=0.9, ls=(0, (4, 3)), label="ngưỡng 0.1")]
+LOVE_HANDLES = [Line2D([], [], ls="", marker="o", ms=8, mfc=BEFORE, mec=SURFACE, label="Trước cân bằng"),
+                Line2D([], [], ls="", marker="o", ms=8, mfc=AFTER, mec=SURFACE, label="Sau cân bằng"),
+                Line2D([], [], color=INK_2, lw=0.9, ls=(0, (4, 3)), label="|SMD| = 0.1")]
 
 
-def love_plot(table: pd.DataFrame, ax=None, title: str = "", threshold: float = 0.1, xmax=None):
+def love_plot(table: pd.DataFrame, ax=None, title: str = "Covariate balance", threshold: float = 0.1):
     """
-    |SMD| từng biến trước (rỗng) và sau IPW (đặc), sắp theo |SMD| trước. Cột in_model (nếu có) = False
-    đánh dấu biến không có trong mô hình PS (chỉ mô phỏng mới đo được).
+    Love plot: SMD có dấu của từng biến trước (chấm xanh dương) và sau cân bằng (chấm đỏ), sắp theo |SMD| trước;
+    đường dọc tại 0 và tại |SMD| = threshold. Trục x tự co theo dữ liệu.
+
+    Tham số:
+        table: balance.balance_table (index = tên biến; cột smd_before, smd_after nếu có). Cột in_model = False đánh
+            dấu biến không có trong mô hình PS (chỉ mô phỏng mới đo được).
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
+        threshold: ngưỡng cân bằng.
+    Trả về: Figure.
     """
-    t = table.copy()
-    t["_b"] = t["smd_before"].astype(float).abs()
-    t = t.sort_values("_b", ascending=False)
+    t = table.loc[table["smd_before"].astype(float).abs().sort_values(ascending=False).index]
     own = ax is None
     if own:
-        fig, ax = _subplots(figsize=(4.8, 0.36 * len(t) + 1.3))
-    yy = np.arange(len(t))
-    after = t["smd_after"].astype(float).abs() if "smd_after" in t else None
-    if after is not None:
-        ax.hlines(yy, t["_b"], after, color=LINK, lw=2.4, zorder=1)
-    ax.plot(t["_b"], yy, ls="", marker="o", ms=7, mfc=SURFACE, mec=BEFORE, mew=1.6, zorder=3)
-    if after is not None:
-        ax.plot(after, yy, ls="", marker="o", ms=7, mfc=AFTER, mec=SURFACE, mew=1, zorder=4)
-    _ref(ax, threshold, vertical=True)
-    names = [f"{c} (không ở mô hình)" if ("in_model" in t and not t.loc[c, "in_model"]) else str(c) for c in t.index]
-    ax.set_yticks(yy, names)
-    ax.set_ylim(len(t) - 0.5, -0.5)
-    hi = np.nanmax(np.r_[t["_b"].to_numpy(), after.to_numpy() if after is not None else [], threshold * 1.5])
-    ax.set_xlim(0, xmax or hi * 1.1)
-    ax.grid(axis="y", visible=False)
-    ax.grid(axis="x", visible=True)
-    ax.spines["left"].set_visible(False)
-    ax.tick_params(axis="y", length=0)
-    ax.set_xlabel("|SMD|")
+        _, ax = _subplots(figsize=(6.4, 0.4 * len(t) + 1.9))
+    for c, color, z in (("smd_before", BEFORE, 3), ("smd_after", AFTER, 4)):
+        if c in t:
+            ax.plot(t[c].astype(float), np.arange(len(t)), **{**_kw(dict(color=color), ms=8), "ls": ""}, zorder=z)
+    ax.axvline(0, color=INK_2, lw=0.9, zorder=1.5)
+    for v in (-threshold, threshold):
+        _ref(ax, v, vertical=True)
+    _rows_axis(ax, [f"{c} (không ở mô hình)" if ("in_model" in t and not t.loc[c, "in_model"]) else str(c) for c in t.index])
+    ax.tick_params(axis="x", labelbottom=True)   # giữ số trên trục cả khi ô chung trục x với ô bên dưới
+    ax.set_xlabel("Standardized Mean Difference")
     ax.set_title(title)
     if own:
-        ax.legend(handles=LOVE_HANDLES, loc="lower right", fontsize=7.5)
+        _legend(ax.figure, LOVE_HANDLES)
     return ax.figure
 
 
-def love_grid(tables: dict, ncols: int = 1, title: str = "", panel_width: float = 6.0, sharex: bool = True):
-    """Nhiều love plot (ví dụ mỗi kịch bản hoặc mỗi analysis một ô) cùng trục |SMD|."""
-    keys = list(tables)
-    ncols = min(ncols, len(keys))
-    nrows = int(np.ceil(len(keys) / ncols))
+def love_grid(tables: dict, title: str = "", panel_width: float = 6.4):
+    """
+    Nhiều love plot xếp dọc, chung trục SMD.
+
+    Tham số:
+        tables: {tên ô: balance_table} (ví dụ mỗi kịch bản hoặc mỗi analysis một ô).
+        panel_width: bề rộng hình, inch.
+    Trả về: Figure.
+    """
     nvar = max(len(t) for t in tables.values())
-    xmax = None
-    if sharex:
-        xmax = 1.1 * max(np.nanmax(np.abs(t[[c for c in ("smd_before", "smd_after") if c in t]].to_numpy(float)))
-                         for t in tables.values())
-        xmax = max(xmax, 0.15)
-    fig, axes = _subplots(nrows, ncols, figsize=(panel_width * ncols, (0.34 * nvar + 0.9) * nrows + 0.8),
-                             squeeze=False)
-    for ax, k in zip(axes.flat, keys):
-        love_plot(tables[k], ax=ax, title=label(k), xmax=xmax)
-    for ax in axes.flat[len(keys):]:
-        ax.set_visible(False)
-    _legend(fig, LOVE_HANDLES, ncol=3)
+    fig, axes = _subplots(len(tables), 1, figsize=(panel_width, (0.34 * nvar + 1.1) * len(tables) + 0.8), squeeze=False,
+                          sharex=True)
+    for ax, (k, t) in zip(axes.flat, tables.items()):
+        love_plot(t, ax=ax, title=label(k))
+    _legend(fig, LOVE_HANDLES)
     _title(fig, title)
     return fig
 
 
 def smd_dots(smd: pd.DataFrame, ax=None, title: str = "", threshold: float = 0.1, order=None, before: str | None = None):
     """
-    |SMD| của từng biến (hàng) dưới nhiều cách gán trọng số (cột của smd). Cột before (nếu có) vẽ chấm rỗng xám;
-    các cột còn lại theo màu của order (danh sách đầy đủ).
+    |SMD| của từng biến (hàng) dưới nhiều cách gán trọng số (mỗi cách một màu).
+
+    Tham số:
+        smd: bảng SMD, hàng = biến, cột = cách gán trọng số.
+        before: tên cột trước gán trọng số, vẽ màu xám.
+        order: danh sách đầy đủ các cách để giữ màu cố định khi chỉ vẽ một phần.
+        threshold: ngưỡng cân bằng.
+    Trả về: Figure.
     """
     cols = [c for c in smd.columns if c != before]
-    order = order or cols
     own = ax is None
     if own:
-        fig, ax = _subplots(figsize=(6.2, 0.42 * len(smd) * max(1, len(cols) / 3) + 1.4))
+        _, ax = _subplots(figsize=(6.4, 0.42 * len(smd) * max(1, len(cols) / 3) + 1.6))
     series = ([before] if before else []) + cols
-    band = 0.72 / len(series)
     for k, c in enumerate(series):
-        yy = np.arange(len(smd)) + (k - (len(series) - 1) / 2) * band
-        v = smd[c].astype(float).abs()
-        if c == before:
-            ax.plot(v, yy, ls="", marker="o", ms=6.5, mfc=SURFACE, mec=BEFORE, mew=1.5, label=label(c), zorder=3)
-        else:
-            kw = _kw(style(c, order), ms=6.5)
-            kw["ls"] = ""
-            ax.plot(v, yy, label=label(c), zorder=3, **kw)
+        yy = np.arange(len(smd)) + (k - (len(series) - 1) / 2) * 0.72 / len(series)
+        st = dict(color=INK_3) if c == before else style(c, order or cols)
+        ax.plot(smd[c].astype(float).abs(), yy, **{**_kw(st, ms=7), "ls": ""}, label=label(c), zorder=3)
     _ref(ax, threshold, vertical=True)
-    ax.set_yticks(range(len(smd)), [str(i) for i in smd.index])
-    ax.set_ylim(len(smd) - 0.5, -0.5)
-    ax.grid(axis="y", visible=False)
-    ax.grid(axis="x", visible=True)
-    ax.spines["left"].set_visible(False)
-    ax.tick_params(axis="y", length=0)
+    _rows_axis(ax, [str(i) for i in smd.index])
     ax.set_xlabel("|SMD|")
     ax.set_title(title)
     if own:
-        ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=7.5)   # ngoài ô: trong ô đè lên điểm
+        _legend(ax.figure, ax.get_legend_handles_labels()[0])
     return ax.figure
 
 
-def forest(est: pd.DataFrame, ax=None, truth: float | None = None, title: str = "", order=None):
-    """Ước lượng ± 1.96·SE trên một mẫu, mỗi hàng một estimator; vạch đen = giá trị thật của estimand từng hàng."""
+def forest(est: pd.DataFrame, ax=None, truth: float | None = None,
+           title: str = "Khoảng tin cậy 95% của ước lượng ATE", order=None):
+    """
+    Forest plot trên một mẫu: mỗi hàng một phương pháp, chấm tròn = ước lượng, thanh ngang có chặn = ±1.96·SE.
+    Phương pháp không có SE (matching) chỉ có chấm.
+
+    Tham số:
+        est: bảng có cột estimator, est, se và (nếu có) truth; truth của dòng khác tham số truth (OW nhắm ATO) được
+            đánh dấu bằng vạch đen trên hàng đó.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
+        truth: ATE thật, vẽ đường đứt dọc.
+        order: thứ tự phương pháp.
+    Trả về: Figure.
+    """
     order = order or order_of(est["estimator"])
     t = est.set_index("estimator").reindex(order)
     own = ax is None
     if own:
-        fig, ax = _subplots(figsize=(4.6, 0.36 * len(t) + 1.2))
-    for i, (m, r) in enumerate(t.iterrows()):
-        st = style(m, order)
-        if np.isfinite(r.get("se", np.nan)):
-            ax.hlines(i, r["est"] - config.Z * r["se"], r["est"] + config.Z * r["se"], color=st["color"], lw=2.2)
-        kw = _kw(st, ms=7)
-        kw["ls"] = ""
-        ax.plot([r["est"]], [i], zorder=3, **kw)
-        if "truth" in r and np.isfinite(r["truth"]) and (truth is None or abs(r["truth"] - truth) > 1e-9):
-            ax.plot([r["truth"]], [i], ls="", marker="|", ms=12, mew=2, color=INK, zorder=4)
+        _, ax = _subplots(figsize=(6.4, 0.4 * len(t) + 1.7))
+    handles = []
     if truth is not None:
         _ref(ax, truth, vertical=True)
-    ax.set_yticks(range(len(t)), [label(m) for m in t.index])
-    ax.set_ylim(len(t) - 0.5, -0.5)
-    ax.grid(axis="y", visible=False)
-    ax.grid(axis="x", visible=True)
-    ax.spines["left"].set_visible(False)
-    ax.tick_params(axis="y", length=0)
-    ax.set_xlabel("ước lượng ± 1.96·SE")
+        handles.append(Line2D([], [], color=INK_2, lw=0.9, ls=(0, (4, 3)), label=f"ATE thật = {truth:g}"))
+    for i, (m, r) in enumerate(t.iterrows()):
+        se = r.get("se", np.nan)
+        ax.errorbar(r["est"], i, xerr=config.Z * se if np.isfinite(se) else None, elinewidth=1.8, capsize=4, capthick=1.8,
+                    zorder=3, **_kw(style(m, order), ms=8))
+        if np.isfinite(r.get("truth", np.nan)) and (truth is None or abs(r["truth"] - truth) > 1e-9):
+            ax.plot(r["truth"], i, ls="", marker="|", ms=13, mew=2, color=INK, zorder=4)
+            handles[1:] = [Line2D([], [], color=INK, ls="", marker="|", ms=11, mew=2, label="giá trị thật của estimand ở hàng đó")]
+    _rows_axis(ax, [label(m) for m in t.index])
+    ax.set_xlabel("Ước lượng ATE (khoảng tin cậy 95%)")
+    ax.set_ylabel("Phương pháp")
     ax.set_title(title)
+    if own:
+        _legend(ax.figure, handles)
     return ax.figure
 
 
-def forest_grid(ests: dict, truth: float | None = None, ncols: int = 1, title: str = "", order=None,
-                panel_width: float = 6.0):
-    """ests[tên ô] = DataFrame estimator, est, se, truth. Mỗi ô một forest; cùng trục x."""
-    keys = list(ests)
-    ncols = min(ncols, len(keys))
-    nrows = int(np.ceil(len(keys) / ncols))
-    nest = max(len(e) for e in ests.values())
-    fig, axes = _subplots(nrows, ncols, figsize=(panel_width * ncols, (0.3 * nest + 0.9) * nrows + 0.8),
-                             squeeze=False, sharex=True)
-    for ax, k in zip(axes.flat, keys):
-        forest(ests[k], ax=ax, truth=truth, title=label(k), order=order)
-    for ax in axes.flat[len(keys):]:
-        ax.set_visible(False)
-    handles = [Line2D([], [], color=INK_2, lw=0.9, ls=(0, (4, 3)), label="ATE thật")]
-    if any(("truth" in e) and truth is not None and (e["truth"] - truth).abs().max() > 1e-9 for e in ests.values()):
-        handles.append(Line2D([], [], color=INK, ls="", marker="|", ms=12, mew=2, label="giá trị thật của estimand (OW: ATO)"))
-    _legend(fig, handles, ncol=2)
-    _title(fig, title)
-    return fig
-
-
 def role_scatter(table: pd.DataFrame, roles: dict, ax=None, title: str = "", x: str = "smd_A", y: str = "corr_XY_A"):
-    """Mỗi biến quan sát một chấm: liên quan với A (SMD) và với Y sau khi bỏ A (tương quan riêng); màu = vai trò thật."""
+    """
+    Mỗi biến quan sát một chấm: liên quan với A (SMD) và với Y sau khi bỏ A (tương quan riêng); màu = vai trò thật.
+
+    Tham số:
+        table: balance.role_diagnostics (index = tên biến).
+        roles: {biến: vai trò} từ simulate.role.classify_roles.
+        x, y: tên hai cột của table làm hoành độ và tung độ.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
         fig, ax = _subplots(figsize=(6.4, 4.4))
@@ -1052,7 +1210,15 @@ def role_scatter(table: pd.DataFrame, roles: dict, ax=None, title: str = "", x: 
 
 
 def draw_dag(dag: dict, ax=None, title: str = "", show_roles: bool = True):
-    """DAG từ simulate.role.dag(): màu nút = vai trò (classify_roles), viền đứt = không quan sát, số trên cạnh = hệ số."""
+    """
+    Vẽ một DAG: màu nút = vai trò, viền đứt = biến không quan sát, số trên cạnh = hệ số.
+
+    Tham số:
+        dag: kết quả của simulate.role.dag() (nodes, edges, roles).
+        show_roles: False thì mọi nút cùng màu xám.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng.
+    Trả về: Figure.
+    """
     own = ax is None
     if own:
         fig, ax = _subplots(figsize=(6, 5))
@@ -1079,7 +1245,14 @@ def draw_dag(dag: dict, ax=None, title: str = "", show_roles: bool = True):
 
 
 def dag_grid(dags: dict, ncols: int = 1, title: str = "", panel=(6.0, 4.6)):
-    """dags[tiêu đề] = role.dag(...). Lưới DAG kèm chú giải màu vai trò."""
+    """
+    Nhiều DAG kèm chú thích màu vai trò.
+
+    Tham số:
+        dags: {tiêu đề: simulate.role.dag(...)}.
+        ncols: số DAG trên một hàng (mặc định xếp dọc); panel: (rộng, cao) mỗi DAG, inch.
+    Trả về: Figure.
+    """
     keys = list(dags)
     ncols = min(ncols, len(keys))
     nrows = int(np.ceil(len(keys) / ncols))

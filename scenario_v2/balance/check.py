@@ -79,7 +79,7 @@ def ess(w) -> float:
     return float(w.sum() ** 2 / (w @ w))
 
 
-E_CUT = 0.05   # ngưỡng 'ê cực đoan' của e_outside và vùng tô xám trong plots.ps_overlap
+E_CUT = 0.05   # ngưỡng 'ê cực đoan' của e_outside
 
 
 def _max_abs_smd(covs, a, w=None) -> float:

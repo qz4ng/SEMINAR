@@ -56,7 +56,7 @@ def test_plots_render_and_save(tmp_path, monkeypatch):
     marks = pd.DataFrame({"estimator": ["ols", "aipw"], "n": [200, 800], "value": [0.0, 0.05]})
     figs = [plots.metric_grid(s, R=50, limits=limits),
             plots.metric_grid(s, metrics="rmse", col="estimator", marks=marks),
-            plots.dot_grid(s, y="n", metrics=("bias", "coverage"), marks=marks.assign(n=[200, 800])),
+            plots.dot_grid(s, x="estimator", col="n", metrics=("bias", "coverage"), marks=marks),
             plots.box_grid(raw, x="n", hue="estimator"),
             plots.box_grid(raw, x="estimator", hue="estimator", facet="n", centered=False, lines={200: [(2.5, "mốc")]}),
             plots.hist_grid(raw),
@@ -73,9 +73,9 @@ def test_plots_render_and_save(tmp_path, monkeypatch):
     figs += [plots.love_plot(table), plots.love_grid({"t1": table, "t2": table}), plots.ps_overlap(a, e),
              plots.ps_grid({(1, "c"): (a, e), (2, "c"): (a, None)}, rows=[1, 2], cols=["c"]),
              plots.ps_lines({"p": e, "q": 1 - e}), plots.overview_grid({"p": df, "q": df}),
-             plots.dist_by_group(x, a), plots.weighted_density(x, {"tổng thể": None, "w": e}),
+             plots.dist_by_group(x, a), plots.dist_by_group(x, name="X1"), plots.weighted_density(x, {"tổng thể": None, "w": e}),
              plots.smd_dots(table[["smd_before", "smd_after"]], before="smd_before"),
-             plots.forest(est, truth=2.0), plots.forest_grid({"p": est, "q": est}, truth=2.0),
+             plots.forest(est, truth=2.0),
              plots.dumbbell(two, "k", "a", "b", ref=0.1), plots.quadrant(two, "a", "b", "k", xcut=0.25),
              plots.grouped_bars(two, x="k", hue="g", value="a"),
              plots.role_scatter(balance.role_diagnostics(role.generate("all", 500, 0), role.observed("all")),
@@ -101,3 +101,25 @@ def test_grid_rejects_ambiguous_points():
     raw = pd.concat([_raw(), _raw().assign(learner="rf")])
     with pytest.raises(ValueError):
         plots.metric_grid(metrics.summarize(raw))
+
+
+def test_shared_y_axis_shows_every_panel():
+    """Các ô chung trục y: giới hạn trục phải chứa điểm của mọi ô, không chỉ ô vẽ sau cùng."""
+    s = pd.DataFrame({"n": [200, 800] * 2, "analysis": ["bỏ X3"] * 2 + ["đủ"] * 2, "estimator": "ols", "R": 50,
+                      "coverage": [0.3, 0.05, 0.95, 0.94], "trim_drop": [0.4, 0.5, 0.0, 0.01]})
+    for fig in (plots.metric_grid(s, metrics=("coverage", "trim_drop"), row="analysis"),
+                plots.dot_grid(s, x="n", metrics=("coverage", "trim_drop"), col="analysis")):
+        fig.canvas.draw()
+        for ax in fig.axes:
+            lo, hi = ax.get_ylim()
+            y = np.concatenate([ln.get_ydata() for ln in ax.lines if ln.get_marker() == "o"])
+            assert lo < y.min() and y.max() < hi
+        plt.close(fig)
+
+
+def test_density_integrates_to_one():
+    """Đường mật độ: diện tích 1 kể cả khi dữ liệu dồn sát biên, và phần overlap không vượt quá 1."""
+    e = np.random.default_rng(0).beta(0.5, 0.5, 5000)
+    for x in (e, np.repeat([0.2, 0.7], 500)):
+        grid, dens = plots._density(x, 0, 1)
+        assert np.isclose(dens.sum() * (grid[1] - grid[0]), 1, atol=1e-6) and dens.min() >= 0

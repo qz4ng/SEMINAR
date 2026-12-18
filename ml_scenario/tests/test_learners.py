@@ -1,84 +1,156 @@
-"""Kiểm tra learners.py. Chạy: pytest ml_scenario/tests"""
-
-import sys
-from pathlib import Path
+import functools
 
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scipy.special import expit
+from sklearn.linear_model import LogisticRegression
 
-from dgp import Simulation  # noqa: E402
-from learners import COLUMNS, LEARNER_CODES, LEARNERS, fit_nuisance, make  # noqa: E402
-from sklearn.linear_model import LinearRegression  # noqa: E402
-
-
-@pytest.mark.parametrize("learner", [c for c in LEARNER_CODES if c != "sl"])  # sl ~1 phút/lần, chạy tay
-def test_output_shape(learner):
-    df = Simulation("N3").generate(400, seed=1)
-    nu = fit_nuisance(df, learner, seed=1)
-    assert list(nu.columns) == COLUMNS and nu.index.equals(df.index)
-    assert np.isfinite(nu.to_numpy()).all()
-    assert nu["e_hat"].between(0, 1).all()
+from ml_scenario import learners
+from ml_scenario.estimator import FitFailure
+from ml_scenario.learners import fit_nuisance, nuisance, tuning
+from ml_scenario.learners.nnlogit import NonNegLogit
+from ml_scenario.simulate import variable
 
 
-def test_same_seed_same_folds_stratified():
-    df = Simulation("N3").generate(1000, seed=2)
-    f1 = fit_nuisance(df, "glm", seed=7)["fold"]
-    assert (f1 == fit_nuisance(df, "oracle", seed=7)["fold"]).all()
-    assert not (f1 == fit_nuisance(df, "glm", seed=8)["fold"]).all()
-    assert df.groupby(f1)["A"].mean().sub(df["A"].mean()).abs().max() < 0.01
+def _rep(n=300):
+    df = variable.generate("T0", n, 3)
+    return variable.design(df, "T0", "continuous"), df.A.to_numpy(), df.Y.to_numpy(), df
 
 
-def test_oracle_is_truth():
-    df = Simulation("H3").generate(300, seed=3)
-    nu = fit_nuisance(df, "oracle")
-    assert (nu["e_hat"] == df["e"]).all()
-    np.testing.assert_allclose(nu["mu1_hat"] - nu["mu0_hat"], df["tau"], atol=1e-12)
+def test_glm_is_full_sample_and_parametric():
+    X, a, y, _ = _rep()
+    nu = fit_nuisance(X, a, y, "glm", seed=0)
+    assert nu["parametric"] and nu["status"] == {"e": "ok", "mu": "ok"}
+    assert np.allclose(nu["e"], nuisance.fit_propensity(a, X))
 
 
-def test_glm_correct_spec_recovers_e():
-    # L0: logit đúng dạng -> ê gần e thật
-    df = Simulation("L0").generate(5000, seed=4)
-    nu = fit_nuisance(df, "glm", seed=4)
-    assert np.sqrt(((nu["e_hat"] - df["e"]) ** 2).mean()) < 0.05
+def test_perfect_separation_is_reported():
+    X, a, y, _ = _rep(60)
+    X = np.column_stack([X, a])
+    nu = fit_nuisance(X, a, y, "glm", seed=0, need=("e",))
+    assert nu["e"] is None and nu["status"]["e"] in ("perfect_separation", "ps_at_boundary", "ps_not_converged")
 
 
-def test_crossfit_is_out_of_sample():
-    # rf trong mẫu khớp Y tốt hơn hẳn ngoài mẫu; nếu cross-fit rò dữ liệu thì hai số gần nhau
-    df = Simulation("N3").generate(500, seed=5)
-    mse = lambda nu: ((df["Y"] - nu["m_hat"]) ** 2).mean()
-    in_ = fit_nuisance(df, "rf", crossfit=False)
-    assert (in_["fold"] == 0).all()
-    assert mse(in_) < 0.8 * mse(fit_nuisance(df, "rf", seed=5))
+def test_intercept_only_falls_back_to_glm():
+    X, a, y, _ = _rep()
+    nu = fit_nuisance(X[:, :1], a, y, "rf", seed=0)
+    assert nu["parametric"] and np.allclose(nu["e"], a.mean())
 
 
-def test_make_is_fresh_clone():
-    m = make("rf", "reg")
-    assert m is not LEARNERS["rf"]["reg"] and not hasattr(m, "estimators_")
-    with pytest.raises(ValueError):
-        make("xgb", "reg")
+def test_oracle():
+    X, a, y, df = _rep()
+    nu = fit_nuisance(X, a, y, "oracle", seed=0, truth=df)
+    assert np.array_equal(nu["e"], df.e.to_numpy()) and np.allclose(nu["mu1"] - nu["mu0"], 2)
 
 
-def test_test_predictions():
-    sim = Simulation("H1")
-    df, dt = sim.generate(400, seed=1), sim.generate(300, seed=2)
-    nu, nt = fit_nuisance(df, "glm", seed=1, test=dt)
-    assert list(nt.columns) == COLUMNS[:4] and nt.index.equals(dt.index)
-    # không cross-fit: dự đoán test chính là một OLS fit trên nhóm A=1 của toàn mẫu
-    x, xt, t = df.filter(regex=r"^X\d+$"), dt.filter(regex=r"^X\d+$"), df["A"] == 1
-    _, nt_in = fit_nuisance(df, "glm", crossfit=False, test=dt)
-    ols = LinearRegression().fit(x[t].to_numpy(), df.loc[t, "Y"].to_numpy())
-    np.testing.assert_allclose(nt_in["mu1_hat"], ols.predict(xt.to_numpy()), atol=1e-10)
-    _, ot = fit_nuisance(df, "oracle", test=dt)
-    assert (ot["e_hat"] == dt["e"]).all()
+def _cheap(monkeypatch):
+    monkeypatch.setattr(learners, "RF_TREES", 20)
+    monkeypatch.setattr(nuisance, "tune", functools.partial(tuning.tune, n_iter=2, cv=2))
 
 
-@pytest.mark.parametrize("learner", [c for c in LEARNERS if c != "sl"])
-def test_sample_weight_is_used(learner):
-    # R-learner cần hồi quy có trọng số; Pipeline gốc của sklearn không nhận sample_weight
-    df = Simulation("N3").generate(400, seed=6)
-    x, y = df.filter(regex=r"^X\d+$").to_numpy(), df["Y"].to_numpy()
-    w = np.where(df["A"] == 1, 1.0, 0.01)
-    p_w, p = make(learner, "reg").fit(x, y, sample_weight=w).predict(x), make(learner, "reg").fit(x, y).predict(x)
-    assert not np.allclose(p_w, p)
+def test_rf_crossfit_is_reproducible(monkeypatch):
+    _cheap(monkeypatch)
+    X, a, y, _ = _rep()
+    seed = np.random.SeedSequence(7)
+    n1 = fit_nuisance(X, a, y, "rf", seed=seed, k_folds=2)
+    n2 = fit_nuisance(X, a, y, "rf", seed=np.random.SeedSequence(7), k_folds=2)
+    assert n1["status"] == {"e": "ok", "mu": "ok"} and not n1["parametric"]
+    assert np.array_equal(n1["e"], n2["e"]) and np.array_equal(n1["mu1"], n2["mu1"])
+    assert len(n1["params"]) == 2 * 3
+
+
+@pytest.mark.parametrize("name", ["gbm", "mlp"])
+def test_gpu_learners_tune_with_early_stopping(name, monkeypatch):
+    pytest.importorskip("xgboost" if name == "gbm" else "torch")
+    _cheap(monkeypatch)
+    X, a, y, _ = _rep()
+    p = tuning.tune(name, "clf", X[:, 1:], a, seed=0, n_iter=2, cv=2)
+    assert {"gbm": "n_estimators", "mlp": "epochs"}[name] in p
+    nu = fit_nuisance(X, a, y, name, seed=0, k_folds=2)
+    assert nu["status"] == {"e": "ok", "mu": "ok"}
+
+
+def test_lasso_and_super_learner_fit(monkeypatch):
+    _cheap(monkeypatch)
+    monkeypatch.setattr("ml_scenario.learners.SL_BASE", ("glm", "lasso", "rf"))
+    monkeypatch.setattr("ml_scenario.learners.tuning.SL_BASE", ("glm", "lasso", "rf"))
+    X, a, y, _ = _rep()
+    for name in ("lasso", "sl"):
+        nu = fit_nuisance(X, a, y, name, seed=1, k_folds=2)
+        assert nu["status"] == {"e": "ok", "mu": "ok"}, (name, nu["status"])
+        assert np.all((nu["e"] > 0) & (nu["e"] < 1))
+
+
+def test_rf_tunes_with_fewer_trees_than_final_fit(monkeypatch):
+    X, a, y, _ = _rep()
+    trees = []
+    monkeypatch.setattr(learners, "make", lambda *args, _make=learners.make, **kw: trees.append(_make(*args, **kw)) or trees[-1])
+    p = tuning.tune("rf", "clf", X[:, 1:], a, seed=0, n_iter=2, cv=2)
+    assert [m.n_estimators for m in trees] == [tuning.RF_TUNE_TREES] * 4 and "n_estimators" not in p
+    assert learners.make("rf", "clf", **p).n_estimators == learners.RF_TREES > tuning.RF_TUNE_TREES
+
+
+def test_super_learner_requires_tuned_params():
+    for task in ("clf", "reg"):
+        with pytest.raises(ValueError, match="đã tune"):
+            learners.make("sl", task)
+
+
+def test_super_learner_ps_combines_on_logit_scale(monkeypatch):
+    """Chỉ một learner con (glm): logit ê của sl = w * logit ê glm với cùng một w >= 0 ở mọi quan sát, kể cả ở đuôi."""
+    monkeypatch.setattr(learners, "SL_BASE", ("glm",))
+    X, a, _, _ = _rep(1000)
+    X = X[:, 1:]
+    lg = lambda m: np.log(m.predict_proba(X)[:, 1] / m.predict_proba(X)[:, 0])
+    sl = learners.make("sl", "clf", base={"glm": {}}).fit(X, a)
+    w = sl.final_estimator_.coef_
+    assert w.shape == (1,) and w[0] > 0.5
+    assert np.allclose(lg(sl), w[0] * lg(learners.make("glm", "clf").fit(X, a)))
+
+
+def test_nnlogit_matches_unpenalized_logistic_when_constraint_is_inactive():
+    z = np.random.default_rng(0).normal(size=(4000, 2))
+    a = np.random.default_rng(1).binomial(1, expit(1.2 * z[:, 0] + 0.6 * z[:, 1]))
+    free = LogisticRegression(C=np.inf, fit_intercept=False, tol=1e-8).fit(z, a).coef_[0]
+    w = NonNegLogit().fit(expit(z), a).coef_
+    assert np.allclose(w, free, atol=1e-3) and w.sum() > 1.5     # tổng không bị ép về 1
+
+
+def test_nnlogit_sets_negative_weight_to_zero():
+    rng = np.random.default_rng(2)
+    z = rng.normal(size=(4000, 2))
+    a = rng.binomial(1, expit(z[:, 0] - 0.5 * z[:, 1]))          # không ràng buộc thì hệ số thứ hai là -0.5
+    w = NonNegLogit().fit(expit(z), a).coef_
+    assert w[0] > 0.8 and 0 <= w[1] < 1e-8
+
+
+@pytest.mark.parametrize("seed", [282, 803, 1358])   # các seed mà L-BFGS-B dừng sớm nhưng vẫn báo thành công
+def test_nnlogit_reaches_optimum_with_near_duplicate_learners(seed):
+    """Hai learner con gần trùng nhau: gradient chiếu tại nghiệm phải bằng 0."""
+    rng = np.random.default_rng(seed)
+    n = 400
+    eta = rng.normal(size=n) * 2.5
+    a = rng.binomial(1, expit(eta))
+    glm = eta + 0.1 * rng.normal(size=n)
+    Z = np.clip(np.column_stack([glm, glm + 0.02 * rng.normal(size=n), 0.4 * eta + 0.3 * rng.normal(size=n),
+                                 2 * eta + 2 * rng.normal(size=n)]), -6, 6)
+    w = NonNegLogit().fit(expit(Z), a).coef_
+    g = Z.T @ (expit(Z @ w) - a) / n
+    assert np.abs(w - np.maximum(w - g, 0)).max() < 1e-5
+
+
+def test_nnlogit_keeps_base_rate_without_intercept():
+    """Tỉ lệ treated 20%, X không có tín hiệu: ê vẫn phải quanh 20%."""
+    rng = np.random.default_rng(3)
+    a = rng.binomial(1, 0.2, 4000)
+    P = np.clip(a.mean() + rng.normal(0, 0.02, (4000, 2)), 0.01, 0.99)
+    assert NonNegLogit().fit(P, a).predict_proba(P)[:, 1].mean() == pytest.approx(a.mean(), abs=0.01)
+
+
+def test_nnlogit_accepts_probabilities_at_boundary():
+    P = np.random.default_rng(4).uniform(size=(200, 2))
+    a = np.random.default_rng(5).binomial(1, P[:, 0])
+    P[P < 0.1], P[P > 0.9] = 0.0, 1.0
+    p = NonNegLogit().fit(P, a).predict_proba(P)
+    assert np.all((p > 0) & (p < 1)) and np.allclose(p.sum(1), 1)

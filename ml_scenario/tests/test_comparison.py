@@ -1,0 +1,171 @@
+"""Kịch bản so sánh: DGP S1-S3, vòng chạy theo đợt, quy tắc chọn ứng viên. Không chạy learner học máy nặng."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from ml_scenario import config, learners, metrics, runner, selection
+from ml_scenario.learners import tuning
+from ml_scenario.simulate import comparison as sim
+
+BIG = {s: sim.generate(s, 200_000, 1) for s in sim.SCENARIOS}
+
+
+# ------------------------------------------------------------------ DGP
+def test_shapes_follow_the_spec():
+    x = np.array([[0.4, -0.5, -0.2, 0.8]])
+    assert np.allclose(sim.terms("linear", x), [[0.4, -0.5, -0.2, 0.8]])
+    assert np.allclose(sim.terms("v", x), [[0.4, -0.5, -0.6, 0.6]])
+    assert np.allclose(sim.terms("interaction", x), [[-0.4, 0.0, -0.2, 0.6]])
+
+
+@pytest.mark.parametrize("s", list(sim.SCENARIOS))
+def test_scenarios_differ_only_in_shape(s):
+    """T1..T4 độc lập, Uniform(-1, 1); e, mu0, độ gây nhiễu giống nhau ở ba kịch bản; overlap bị chặn chắc chắn."""
+    df = BIG[s]
+    t = sim.terms(sim.SCENARIOS[s]["shape"], df[["X1", "X2", "X3", "X4"]].to_numpy())
+    assert np.allclose(np.quantile(t, [0.1, 0.5, 0.9], axis=0), np.array([[-0.8], [0], [0.8]]), atol=0.02)
+    assert np.abs(np.corrcoef(t.T) - np.eye(4)).max() < 0.01
+    assert 1 / (1 + np.exp(2)) < df.e.min() and df.e.max() < 1 / (1 + np.exp(-2))
+    assert df.A.mean() == pytest.approx(0.5, abs=0.005) and df.mu0.var() == pytest.approx(4 / 3, rel=0.02)
+    naive = df.Y[df.A == 1].mean() - df.Y[df.A == 0].mean()
+    assert naive - sim.ATE == pytest.approx(0.62, abs=0.02)
+
+
+@pytest.mark.parametrize("delta", [0.0, 1.0])
+def test_ate_equals_ato_and_se_reference(delta, monkeypatch):
+    monkeypatch.setitem(sim.SCENARIOS, "T", dict(sim.SCENARIOS["S2"], delta=delta, sigma=2.0, kappa=1.0, p=6))
+    df = sim.generate("T", 400_000, 2)
+    w = df.e * (1 - df.e)
+    assert df.tau.mean() == pytest.approx(1, abs=0.01) and (w @ df.tau) / w.sum() == pytest.approx(1, abs=0.01)
+    v = 4 * (1 / df.e + 1 / (1 - df.e)).mean() + df.tau.var()
+    assert sim.se_reference("T", 1000) == pytest.approx(np.sqrt(v / 1000), rel=0.01)
+    assert sim.design(df, "T").shape[1] == 7          # cột chặn + 6 biến gốc, gồm 2 biến thừa
+
+
+# ------------------------------------------------------------------ tune dùng lại
+def test_super_learner_reuses_base_tuning(monkeypatch):
+    monkeypatch.setattr(tuning, "SL_BASE", ("glm", "rf"))
+    monkeypatch.setattr(tuning, "_TUNED", {})
+    made = []
+    monkeypatch.setattr(learners, "make", lambda *a, _make=learners.make, **k: made.append(a[0]) or _make(*a, **k))
+    df = sim.generate("S2", 120, 0)
+    X, a = sim.covariates(df, "S2").to_numpy(), df.A.to_numpy()
+    alone = tuning.tune("rf", "clf", X, a, seed=3, n_iter=2, cv=2)
+    n_fit = len(made)
+    assert tuning.tune("sl", "clf", X, a, seed=3, n_iter=2, cv=2)["base"]["rf"] == alone and len(made) == n_fit == 4
+    tuning.tune("rf", "clf", X, 1 - a, seed=3, n_iter=2, cv=2)      # dữ liệu khác thì phải tune lại
+    assert len(made) == 8
+
+
+# ------------------------------------------------------------------ runner
+METHODS = ["ra", "iptw", "aipw", "tmle", "dml_plr", "bcf"]
+
+
+def test_one_rep_contract():
+    rows, params = runner.one_rep(sim, "S2", 300, 0, ["glm", "oracle"], METHODS)
+    d = pd.DataFrame(rows)
+    assert len(d) == 12 and d.status.eq("ok").all() and np.allclose(d.truth, 1) and d.clipped.eq(0).all() and params == []
+    o = d[d.learner.eq("oracle")].iloc[0]
+    assert o.rmse_e == 0 and o.rmse_mu == pytest.approx(0, abs=1e-12) and 0 < o.r2_y < 1
+    assert np.isfinite(d[d.learner.eq("glm") & d.estimator.eq("ra")].se).all()     # glm giữ SE riêng
+
+
+def test_one_rep_clips_extreme_ps(monkeypatch):
+    def fake(X, a, y, learner, **kw):
+        e = np.full(len(a), 0.5)
+        e[:30] = 0.0
+        return {"e": e, "mu0": 0 * e, "mu1": 0 * e + 1, "status": {}, "parametric": False, "params": [], "seed": 0}
+    monkeypatch.setattr(runner, "fit_nuisance", fake)
+    d = pd.DataFrame(runner.one_rep(sim, "S1", 300, 0, ["rf"], METHODS)[0])
+    assert d.status.eq("ok").all() and d.clipped.eq(0.1).all() and d.e_min.eq(0.01).all() and np.isfinite(d.loss_e).all()
+
+
+def test_one_rep_records_failed_nuisance(monkeypatch):
+    monkeypatch.setattr(runner, "fit_nuisance", lambda X, a, y, learner, **kw: {
+        "e": None, "mu0": None, "mu1": None, "status": {"e": "x", "mu": "x"}, "parametric": False, "params": [], "seed": 0})
+    d = pd.DataFrame(runner.one_rep(sim, "S1", 100, 0, ["rf"], METHODS)[0])
+    assert len(d) == 6 and d.status.eq("x").all() and d.est.isna().all()
+
+
+def test_run_resumes_and_respects_time_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path / "out")
+    monkeypatch.setattr(runner, "INPUT", tmp_path / "input")
+    args = (sim, ["S1", "S3"], 100, 5, ["glm"], ["iptw", "aipw"])
+    raw = runner.run(*args, batch=2, n_jobs=2)
+    files = tmp_path / "out" / "comparison" / "raw"
+    assert len(raw) == 5 * 2 * 2 and sorted(f.name for f in files.iterdir()) == [f"n100_rep000{k}.parquet" for k in (0, 2, 4)]
+
+    monkeypatch.setattr(runner, "one_rep", None)                        # từ đây tính lại là lỗi
+    pd.testing.assert_frame_equal(runner.run(*args, batch=2, n_jobs=1), raw)
+    (tmp_path / "out").rename(tmp_path / "input")                       # output phiên trước gắn làm Input
+    pd.testing.assert_frame_equal(runner.run(*args, batch=2, n_jobs=1), raw)
+    assert len(list(files.iterdir())) == 3
+
+
+def test_run_stops_before_the_limit(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(runner, "INPUT", tmp_path / "none")
+    raw = runner.run(sim, ["S1"], 100, 6, ["glm"], ["iptw"], batch=2, n_jobs=1, hours=0)
+    assert sorted(raw.rep.unique()) == [0, 1] and "Dừng ở 2/6" in capsys.readouterr().out
+    bigger = runner.run(sim, ["S1"], 100, 2, ["glm", "oracle"], ["iptw"], batch=2, n_jobs=1)   # thêm learner: tính lại
+    assert set(bigger.learner) == {"glm", "oracle"}
+    assert set(pd.read_parquet(tmp_path / "comparison" / "raw" / "n100_rep0000.parquet").learner) == {"glm", "oracle"}
+
+
+# ------------------------------------------------------------------ chọn ứng viên
+def _fake(spec, R=300, scenario="S1", seed=0):
+    """spec: {(estimator, learner): (bias, sd, se)}; nhiễu chung giữa các cặp nên so theo từng rep mới thấy khác biệt."""
+    rng = np.random.default_rng(seed)
+    z = rng.normal(size=R)
+    raw = pd.concat([pd.DataFrame({"scenario": scenario, "n": 1000, "rep": range(R), "learner": l, "estimator": m,
+                                   "est": 1 + b + sd * (0.95 * z + 0.31 * rng.normal(size=R)), "se": se, "truth": 1.0,
+                                   "status": "ok"}) for (m, l), (b, sd, se) in spec.items()], ignore_index=True)
+    return raw, metrics.summarize(raw)
+
+
+def test_pick_prefers_passing_then_rmse_then_simpler():
+    raw, s = _fake({("aipw", "glm"): (0.30, 0.07, 0.07), ("aipw", "rf"): (0.0, 0.070, 0.07),
+                    ("aipw", "gbm"): (0.0, 0.069, 0.07), ("aipw", "sl"): (0.0, 0.12, 0.12),
+                    ("aipw", "oracle"): (0.0, 0.01, 0.01)})
+    c = selection.candidates(raw, s).iloc[0]
+    assert c.learner == "rf" and c.passed and c.tied == [("aipw", "gbm")]          # hòa với gbm, chọn rf vì đơn giản hơn
+    chk = selection.check(s).set_index("learner")
+    assert "oracle" not in chk.index and "chệch" in chk.why["glm"] and "bao phủ" in chk.why["glm"]
+
+
+def test_pick_flags_when_nothing_passes_and_skips_missing_coverage():
+    raw, s = _fake({("ra", "rf"): (0.2, 0.05, np.nan), ("ra", "gbm"): (0.1, 0.05, np.nan)})
+    c = selection.candidates(raw, s).iloc[0]
+    assert c.learner == "gbm" and not c.passed and "bao phủ" not in c.why
+    raw, s = _fake({("ra", "rf"): (0.0, 0.05, np.nan)})
+    assert selection.candidates(raw, s).iloc[0].passed
+
+
+def test_failures_disqualify():
+    raw, s = _fake({("iptw", "glm"): (0, 0.07, 0.07), ("iptw", "rf"): (0, 0.05, 0.05)})
+    raw.loc[raw.learner.eq("rf") & raw.rep.lt(30), ["est", "status"]] = [np.nan, "x"]
+    s = metrics.summarize(raw)
+    c = selection.candidates(raw, s).iloc[0]
+    assert c.learner == "glm"
+    raw.loc[raw.learner.eq("rf"), ["est", "status"]] = [np.nan, "x"]             # lỗi ở mọi rep
+    assert selection.check(metrics.summarize(raw)).set_index("learner").why["rf"] == "lỗi 100%"
+
+
+def test_winners_regret_and_remarks():
+    a, sa = _fake({("aipw", "glm"): (0, 0.07, 0.07), ("iptw", "glm"): (0, 0.14, 0.14), ("ra", "glm"): (0, 0.07, 0.07)})
+    b, sb = _fake({("aipw", "glm"): (0.5, 0.07, 0.07), ("iptw", "glm"): (0.5, 0.07, 0.07), ("ra", "glm"): (0.9, 0.07, 0.07)},
+                  scenario="S2")
+    raw, s = pd.concat([a, b], ignore_index=True), pd.concat([sa, sb], ignore_index=True)
+    cand = selection.candidates(raw, s)
+    win = selection.winners(raw, cand).set_index("scenario")
+    assert win.n_passed.tolist() == [3, 0] and "phân biệt được" in win.verdict["S1"] and "quá khó" in win.verdict["S2"]
+    reg = selection.regret(s)
+    assert reg[["S1", "S2"]].min().eq(1).all() and reg["xấu nhất"].is_monotonic_increasing
+    text = selection.say_candidates(s, cand, "aipw")
+    assert text.count("\n- ") == 2 and "**không đạt**" in text
+    assert selection.say_winners(win.reset_index()).count("\n- ") == 2
+
+
+def test_easy_scenario_is_reported_as_undecided():
+    raw, s = _fake({("aipw", "glm"): (0, 0.07, 0.07), ("ra", "glm"): (0, 0.071, 0.071)})
+    assert "chưa phân biệt" in selection.winners(raw, selection.candidates(raw, s)).verdict[0]

@@ -8,8 +8,8 @@ comparison.py - So sánh phương pháp ước lượng x learner, từ dễ đ�
     logit e(X) = kappa (T1 + T2 + T3 + T4),   A ~ Bernoulli(e)
     mu0(X) = T1 + T2 + T3 + T4,   tau(X) = 1 + delta T1,   Y = mu0 + tau A + eps,   eps ~ N(0, sigma^2)
 
-Ở cả ba shape, T1..T4 độc lập và cùng phân phối Uniform(-1, 1), nên phân phối của (e, mu0, Y) y hệt nhau;
-chỉ khác quan hệ của chúng với X. ATE = ATO = 1 ở mọi kịch bản.
+Ở cả ba shape, T1..T4 độc lập và cùng phân phối Uniform(-1, 1), nên với cùng kappa, sigma, delta thì phân phối của
+(e, mu0, Y) y hệt nhau; chỉ khác quan hệ của chúng với X. ATE = ATO = 1 ở mọi kịch bản.
 """
 
 from __future__ import annotations
@@ -22,12 +22,13 @@ from .base import sigmoid
 GROUP = "comparison"
 ATE = 1.0
 
-# Thêm kịch bản (vòng 2: S4..S8) bằng cách thêm dòng; tham số không ghi lấy từ DEFAULT
+# Thêm kịch bản bằng cách thêm dòng; tham số không ghi lấy từ DEFAULT
 DEFAULT = dict(p=4, kappa=0.5, sigma=1.0, delta=0.0)
 SCENARIOS = {
     "S1": dict(DEFAULT, shape="linear", label="tuyến tính"),
     "S2": dict(DEFAULT, shape="v", label="phi tuyến (chữ V)"),
     "S3": dict(DEFAULT, shape="interaction", label="tương tác (đổi chiều)"),
+    "S6": dict(DEFAULT, shape="v", kappa=1.0, label="phi tuyến + overlap kém"),
 }
 
 

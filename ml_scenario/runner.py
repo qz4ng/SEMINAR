@@ -24,7 +24,7 @@ CLIP = 0.01                       # ê của mọi learner bị chặn vào [CLI
 INPUT = Path("/kaggle/input")     # output của phiên trước, nếu được gắn vào
 
 
-def one_rep(sim, scenario: str, n: int, rep: int, learners, methods, device: str = "cpu") -> tuple:
+def one_rep(sim, scenario: str, n: int, rep: int, learners, methods, device: str = "cpu", sl_base=None) -> tuple:
     """Trả (rows, params): mỗi (learner, estimator) một dòng; params là siêu tham số được chọn ở từng fold."""
     df = sim.generate(scenario, n, config.seed_for(sim.GROUP, scenario, n, rep))
     a, y = df["A"].to_numpy(), df["Y"].to_numpy(float)
@@ -33,7 +33,7 @@ def one_rep(sim, scenario: str, n: int, rep: int, learners, methods, device: str
     for learner in learners:
         t0 = time.perf_counter()
         nu = fit_nuisance(X, a, y, learner, seed=config.seed_for(sim.GROUP, scenario, n, rep, 1), device=device,
-                          need=needs(methods), truth=df)
+                          need=needs(methods), truth=df, sl_base=sl_base)
         e = nu["e"]
         clipped = np.nan if e is None else float(np.mean((e < CLIP) | (e > 1 - CLIP)))
         # không có gì phải chặn thì để "none": glm giữ được công thức SE riêng, kết quả các learner khác không đổi
@@ -67,10 +67,11 @@ def _save(table: pd.DataFrame, path: Path) -> None:
 
 
 def run(sim, scenarios, n: int, R: int, learners, methods, device: str = "cpu", hours: float = 11.0, batch: int = 12,
-        n_jobs: int = config.N_JOBS) -> pd.DataFrame:
+        n_jobs: int = config.N_JOBS, sl_base=None) -> pd.DataFrame:
     """
     Raw của mọi (kịch bản, rep, learner, estimator). Mỗi đợt gồm batch rep của mọi kịch bản, nên khi dừng giữa chừng
     các kịch bản vẫn có cùng số rep. hours: không bắt đầu đợt mới nếu dự kiến vượt quá số giờ này (luôn chạy ít nhất một đợt).
+    sl_base: learner con của sl, None = SL_BASE. Đổi sl_base mà giữ nguyên n thì phải xóa raw, vì đợt đã có không ghi lại nó.
     """
     out = config.RESULTS_DIR / sim.GROUP
     want = {(s, l, m) for s in scenarios for l in learners for m in methods}
@@ -86,7 +87,7 @@ def run(sim, scenarios, n: int, R: int, learners, methods, device: str = "cpu", 
                 print(f"Dừng ở {lo}/{R} rep: đợt kế tiếp sẽ vượt {hours:g} giờ.")
                 break
             t0 = time.time()
-            res = Parallel(n_jobs=n_jobs)(delayed(one_rep)(sim, s, n, r, learners, methods, device)
+            res = Parallel(n_jobs=n_jobs)(delayed(one_rep)(sim, s, n, r, learners, methods, device, sl_base)
                                           for r in reps for s in scenarios)
             raw = pd.DataFrame([row for rows, _ in res for row in rows])
             _save(raw, out / "raw" / name)

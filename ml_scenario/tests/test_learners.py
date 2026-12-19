@@ -73,7 +73,6 @@ def test_gpu_learners_tune_with_early_stopping(name, monkeypatch):
 
 def test_lasso_and_super_learner_fit(monkeypatch):
     _cheap(monkeypatch)
-    monkeypatch.setattr("ml_scenario.learners.SL_BASE", ("glm", "lasso", "rf"))
     monkeypatch.setattr("ml_scenario.learners.tuning.SL_BASE", ("glm", "lasso", "rf"))
     X, a, y, _ = _rep()
     for name in ("lasso", "sl"):
@@ -97,9 +96,8 @@ def test_super_learner_requires_tuned_params():
             learners.make("sl", task)
 
 
-def test_super_learner_ps_combines_on_logit_scale(monkeypatch):
+def test_super_learner_ps_combines_on_logit_scale():
     """Chỉ một learner con (glm): logit ê của sl = w * logit ê glm với cùng một w >= 0 ở mọi quan sát, kể cả ở đuôi."""
-    monkeypatch.setattr(learners, "SL_BASE", ("glm",))
     X, a, _, _ = _rep(1000)
     X = X[:, 1:]
     lg = lambda m: np.log(m.predict_proba(X)[:, 1] / m.predict_proba(X)[:, 0])

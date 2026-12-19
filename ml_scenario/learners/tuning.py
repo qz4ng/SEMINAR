@@ -43,11 +43,11 @@ _TUNED = {}   # sl tune lại đúng những gì rf, gbm vừa tune (cùng dữ 
 
 
 def tune(name: str, task: str, X, y, seed: int, device: str = "cpu",
-         n_iter: int = config.N_ITER, cv: int = config.CV_FOLDS) -> dict:
-    """Trả dict siêu tham số tốt nhất ({} nếu learner không có siêu tham số cần tune ở đây)."""
+         n_iter: int = config.N_ITER, cv: int = config.CV_FOLDS, sl_base=None) -> dict:
+    """Trả dict siêu tham số tốt nhất ({} nếu learner không có siêu tham số cần tune ở đây). sl_base: learner con của sl, None = SL_BASE."""
     from . import make
     if name == "sl":
-        return {"base": {k: tune(k, task, X, y, seed, device, n_iter, cv) for k in SL_BASE}}
+        return {"base": {k: tune(k, task, X, y, seed, device, n_iter, cv) for k in sl_base or SL_BASE}}
     if name not in SPACES:
         return {}
     key = (name, task, seed, device, n_iter, cv, hash(X.tobytes()), hash(y.tobytes()))

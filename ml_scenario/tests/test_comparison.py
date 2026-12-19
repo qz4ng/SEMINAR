@@ -1,4 +1,4 @@
-"""Kịch bản so sánh: DGP S1-S3, vòng chạy theo đợt, quy tắc chọn ứng viên. Không chạy learner học máy nặng."""
+"""Kịch bản so sánh: DGP, vòng chạy theo đợt, quy tắc chọn ứng viên. Không chạy learner học máy nặng."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -18,7 +18,7 @@ def test_shapes_follow_the_spec():
     assert np.allclose(sim.terms("interaction", x), [[-0.4, 0.0, -0.2, 0.6]])
 
 
-@pytest.mark.parametrize("s", list(sim.SCENARIOS))
+@pytest.mark.parametrize("s", ["S1", "S2", "S3"])
 def test_scenarios_differ_only_in_shape(s):
     """T1..T4 độc lập, Uniform(-1, 1); e, mu0, độ gây nhiễu giống nhau ở ba kịch bản; overlap bị chặn chắc chắn."""
     df = BIG[s]
@@ -29,6 +29,16 @@ def test_scenarios_differ_only_in_shape(s):
     assert df.A.mean() == pytest.approx(0.5, abs=0.005) and df.mu0.var() == pytest.approx(4 / 3, rel=0.02)
     naive = df.Y[df.A == 1].mean() - df.Y[df.A == 0].mean()
     assert naive - sim.ATE == pytest.approx(0.62, abs=0.02)
+
+
+def test_s6_is_s2_with_poor_overlap():
+    """S6 chỉ khác S2 ở kappa; e thật vẫn nằm trong ngưỡng chặn của runner nên bước chặn không đổi đích ước lượng."""
+    diff = {k for k, v in sim.SCENARIOS["S6"].items() if v != sim.SCENARIOS["S2"][k]}
+    assert diff == {"kappa", "label"}
+    df = BIG["S6"]
+    assert runner.CLIP < 1 / (1 + np.exp(4)) < df.e.min() and df.e.max() < 1 / (1 + np.exp(-4)) < 1 - runner.CLIP
+    naive = df.Y[df.A == 1].mean() - df.Y[df.A == 0].mean()
+    assert naive - sim.ATE == pytest.approx(1.06, abs=0.02)
 
 
 @pytest.mark.parametrize("delta", [0.0, 1.0])
@@ -55,6 +65,18 @@ def test_super_learner_reuses_base_tuning(monkeypatch):
     assert tuning.tune("sl", "clf", X, a, seed=3, n_iter=2, cv=2)["base"]["rf"] == alone and len(made) == n_fit == 4
     tuning.tune("rf", "clf", X, 1 - a, seed=3, n_iter=2, cv=2)      # dữ liệu khác thì phải tune lại
     assert len(made) == 8
+
+
+def test_sl_base_reaches_the_super_learner(monkeypatch):
+    """sl_base đi từ runner tới tune; không truyền thì vẫn là SL_BASE của vòng 1."""
+    seen = []
+    monkeypatch.setattr("ml_scenario.learners.nuisance.make", lambda name, task, device, seed, base: seen.append(tuple(base)) or
+                        learners.make("glm", task))
+    monkeypatch.setattr(tuning, "SPACES", {})                      # không tune thật
+    for base in (("glm", "lasso", "gbm"), None):
+        rows, _ = runner.one_rep(sim, "S2", 200, 0, ["sl"], ["aipw"], sl_base=base)
+        assert rows[0]["status"] == "ok"
+    assert set(seen[:15]) == {("glm", "lasso", "gbm")} and set(seen[15:]) == {tuning.SL_BASE} and len(seen) == 30
 
 
 # ------------------------------------------------------------------ runner
@@ -169,3 +191,21 @@ def test_winners_regret_and_remarks():
 def test_easy_scenario_is_reported_as_undecided():
     raw, s = _fake({("aipw", "glm"): (0, 0.07, 0.07), ("ra", "glm"): (0, 0.071, 0.071)})
     assert "chưa phân biệt" in selection.winners(raw, selection.candidates(raw, s)).verdict[0]
+
+
+def test_versus_finds_the_better_estimator_and_skips_failed_ones():
+    raw, _ = _fake({("aipw", "gbm"): (0, 0.07, 0.07), ("tmle", "gbm"): (0, 0.07, 0.07), ("dml_plr", "gbm"): (0.2, 0.07, 0.07),
+                    ("aipw", "glm"): (0, 0.07, 0.07), ("tmle", "glm"): (0, 0.07, 0.07)})
+    raw.loc[raw.estimator.eq("tmle") & raw.learner.eq("glm"), ["est", "status"]] = [np.nan, "x"]
+    v = selection.versus(raw, ["aipw", "tmle", "dml_plr"])
+    assert v.learner.eq("gbm").all() and list(zip(v.a, v.b, v.better)) == [
+        ("aipw", "tmle", ""), ("aipw", "dml_plr", "aipw"), ("tmle", "dml_plr", "tmle")]
+    assert v.distance[0] < 0.05 < 0.15 < v.distance[1]
+
+
+def test_shift_reports_only_changes_beyond_monte_carlo_error():
+    _, a = _fake({("aipw", "gbm"): (0.10, 0.07, 0.07), ("ra", "glm"): (-0.30, 0.07, 0.07), ("ra", "gbm"): (0.05, 0.07, 0.07)})
+    _, b = _fake({("aipw", "gbm"): (0.02, 0.05, 0.05), ("ra", "glm"): (-0.30, 0.05, 0.05), ("ra", "gbm"): (-0.20, 0.05, 0.05)}, seed=1)
+    t = selection.shift(a, b, ["scenario", "estimator", "learner"]).set_index(["estimator", "learner"])
+    assert t.trend.to_dict() == {("aipw", "gbm"): "giảm", ("ra", "glm"): "không rõ", ("ra", "gbm"): "tăng"}
+    assert t.rmse_ratio[("aipw", "gbm")] < 0.6 and t.rmse_ratio[("ra", "glm")] == pytest.approx(1, abs=0.05)

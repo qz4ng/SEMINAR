@@ -72,9 +72,10 @@ def _try(nu, part, fn):
 
 
 def fit_nuisance(X, a, y, learner: str, seed, device: str = "cpu", need=("e", "mu"),
-                 k_folds: int = config.K_FOLDS, truth=None) -> dict:
+                 k_folds: int = config.K_FOLDS, truth=None, sl_base=None) -> dict:
     """
     X: ma trận thiết kế có cột chặn; seed: SeedSequence (config.seed_for(..., stream=1)) hoặc int.
+    sl_base: learner con của sl, None = SL_BASE.
     Trả dict: e, mu0, mu1 (None nếu không cần hoặc lỗi), status {e, mu}, parametric, learner,
     params (list {nuisance, fold, params(JSON)}: siêu tham số được chọn), seed (int, cho estimator có ngẫu nhiên).
     """
@@ -109,7 +110,7 @@ def fit_nuisance(X, a, y, learner: str, seed, device: str = "cpu", need=("e", "m
 
     def one(name, task, rows, target, test, k):
         s = draw()
-        p = tune(learner, task, Xml[rows], target[rows], s, device)
+        p = tune(learner, task, Xml[rows], target[rows], s, device, sl_base=sl_base)
         m = fit(make(learner, task, device, s, **p), learner, Xml[rows], target[rows])
         pred[name][test] = predict(m, task, Xml[test])
         nu["params"].append({"nuisance": name, "fold": k, "params": json.dumps(p, default=str)})

@@ -13,4 +13,4 @@ MAX_ROUNDS = {"gbm": 2000, "mlp": 1000}               # trần khi tune có earl
 PATIENCE = {"gbm": 50, "mlp": 20}                     # số vòng không cải thiện thì dừng
 RF_TREES = 300
 RF_TUNE_TREES = 100                                   # đủ để xếp hạng cấu hình khi tune; fit cuối dùng RF_TREES
-SL_BASE = ("glm", "lasso", "rf", "gbm")               # learner con của super learner; không có mlp vì tune quá lâu
+SL_BASE = ("glm", "lasso", "rf", "gbm")               # learner con mặc định của super learner (vòng 1); không có mlp vì tune quá lâu

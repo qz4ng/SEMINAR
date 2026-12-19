@@ -6,11 +6,15 @@ check        một cặp (estimator, learner) "đạt" khi ít lỗi, chệch nh
 pick         trong một nhóm cặp: ưu tiên cặp đạt, lấy RMSE nhỏ nhất; hòa thì lấy learner đơn giản hơn
 candidates   bước 1: learner tốt nhất của từng estimator, trong từng kịch bản
 winners      bước 2: so các ứng viên với nhau trong từng kịch bản
+versus       cùng learner: so từng đôi estimator theo từng rep (AIPW, TMLE, DML-PLR có khác nhau không)
+shift        cùng cặp ở hai điều kiện (n = 1000 và 2000, S2 và S6): bias, RMSE đổi bao nhiêu
 regret       RMSE của mọi cặp chia cho RMSE nhỏ nhất của kịch bản; cột "xấu nhất" là giá trị lớn nhất qua các kịch bản
 Learner oracle không bao giờ là ứng viên.
 """
 
 from __future__ import annotations
+
+from itertools import combinations
 
 import numpy as np
 import pandas as pd
@@ -46,6 +50,18 @@ def check(summary: pd.DataFrame) -> pd.DataFrame:
     return s
 
 
+def _errors(raw: pd.DataFrame) -> pd.DataFrame:
+    """Sai số bình phương: hàng = rep, cột = (estimator, learner). Rep lỗi là NaN; cặp lỗi ở mọi rep không có cột."""
+    ok = raw[raw.status.eq("ok")]
+    return ((ok.est - ok.truth) ** 2).groupby([ok.rep, ok.estimator, ok.learner]).first().unstack(PAIR)
+
+
+def _gap(err: pd.DataFrame, a: tuple, b: tuple) -> tuple:
+    """Trung bình và 2 SE của hiệu sai số bình phương a - b, chỉ trên các rep cả hai cùng chạy được."""
+    d = (err[a] - err[b]).dropna()
+    return d.mean(), 2 * d.std(ddof=1) / np.sqrt(len(d))
+
+
 def pick(raw: pd.DataFrame, checked: pd.DataFrame) -> dict:
     """
     raw, checked: cùng một (kịch bản, n). Trả dict của dòng được chọn, thêm tied = các cặp hòa với cặp có RMSE nhỏ nhất.
@@ -55,13 +71,11 @@ def pick(raw: pd.DataFrame, checked: pd.DataFrame) -> dict:
     pool = pool.dropna(subset=["rmse"]).sort_values("rmse")
     if pool.empty:
         raise ValueError("Không cặp nào có ước lượng hợp lệ")
-    ok = raw[raw.status.eq("ok")]
-    err = ((ok.est - ok.truth) ** 2).groupby([ok.rep, ok.estimator, ok.learner]).first().unstack(PAIR)
-    best = err[tuple(pool.iloc[0][PAIR])]
+    err, best = _errors(raw), tuple(pool.iloc[0][PAIR])
 
     def ties(r):
-        d = (err[(r.estimator, r.learner)] - best).dropna()
-        return not d.mean() > 2 * d.std(ddof=1) / np.sqrt(len(d))
+        mean, band = _gap(err, (r.estimator, r.learner), best)
+        return not mean > band
 
     tied = pool[pool.apply(ties, axis=1)]
     row = tied.loc[min(tied.index, key=lambda i: (SIMPLE.index(tied.learner[i]), tied.rmse[i]))]
@@ -86,6 +100,35 @@ def winners(raw: pd.DataFrame, cand: pd.DataFrame) -> pd.DataFrame:
         out.append({**pick(raw[raw.scenario.eq(sc)], g), "n_passed": int(g.passed.sum()), "n_methods": len(g),
                     "spread": spread, "verdict": verdict})
     return pd.DataFrame(out)
+
+
+def versus(raw: pd.DataFrame, estimators) -> pd.DataFrame:
+    """
+    Mỗi (kịch bản, learner, đôi estimator a-b) một dòng. distance: hai ước lượng trên cùng một mẫu thường cách nhau bao nhiêu
+    (căn của trung bình bình phương). better: estimator có sai số nhỏ hơn rõ rệt, "" nếu hòa (cùng quy tắc với pick).
+    """
+    out = []
+    for (sc, l), g in raw[raw.estimator.isin(estimators)].groupby(["scenario", "learner"], sort=False):
+        err, est = _errors(g), g[g.status.eq("ok")].pivot(index="rep", columns="estimator", values="est")
+        for a, b in combinations([m for m in estimators if m in est], 2):
+            mean, band = _gap(err, (a, l), (b, l))
+            out.append({"scenario": sc, "learner": l, "a": a, "b": b, "distance": float(np.sqrt(((est[a] - est[b]) ** 2).mean())),
+                        "better": a if mean < -band else b if mean > band else ""})
+    return pd.DataFrame(out, columns=["scenario", "learner", "a", "b", "distance", "better"])
+
+
+def shift(before: pd.DataFrame, after: pd.DataFrame, on) -> pd.DataFrame:
+    """
+    Ghép hai bảng summarize theo on; hai bảng phải lấy từ các mẫu độc lập. rmse_ratio = RMSE sau / trước.
+    trend: |bias| "giảm" hoặc "tăng" khi đổi quá 2 SE Monte Carlo, còn lại "không rõ".
+    """
+    cols = ["bias", "emp_sd", "rmse", "coverage", "valid_reps"]
+    t = before[[*on, *cols]].merge(after[[*on, *cols]], on=list(on), suffixes=("_before", "_after"))
+    change = t.bias_after.abs() - t.bias_before.abs()
+    band = 2 * np.sqrt(t.emp_sd_before ** 2 / t.valid_reps_before + t.emp_sd_after ** 2 / t.valid_reps_after)
+    t["trend"] = np.select([change < -band, change > band], ["giảm", "tăng"], "không rõ")
+    t["rmse_ratio"] = t.rmse_after / t.rmse_before
+    return t
 
 
 def regret(summary: pd.DataFrame) -> pd.DataFrame:

@@ -6,7 +6,7 @@ learners - Learner cho nuisance e(X) (clf) và mu_a(X) (reg). Siêu tham số h�
     rf      RandomForest của sklearn                       CPU (n_jobs=1: các rep đã chạy song song)
     gbm     XGBoost hist, early stopping                   device (cuda:k)
     mlp     MLP PyTorch, early stopping                    device (cuda:k)
-    sl      stacking glm, lasso, rf, gbm; meta bằng CV     theo learner con (PS: nnlogit.py; mu: NNLS)
+    sl      stacking các learner con (mặc định SL_BASE)    theo learner con (PS: nnlogit.py; mu: NNLS)
     oracle  e, mu thật từ DGP (chỉ để đối chiếu)
 xgboost và torch chỉ được import khi dùng gbm / mlp.
 """
@@ -22,7 +22,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .. import config
 from .nnlogit import NonNegLogit
-from .spaces import MAX_ROUNDS, PATIENCE, RF_TREES, SL_BASE
+from .spaces import MAX_ROUNDS, PATIENCE, RF_TREES, SL_BASE  # noqa: F401  (notebook đọc SL_BASE từ đây)
 
 LEARNERS = ("glm", "lasso", "rf", "gbm", "mlp", "sl", "oracle")
 
@@ -62,7 +62,7 @@ def make(name: str, task: str, device: str = "cpu", seed: int = 0, early_stop: b
     if name == "sl":
         if "base" not in params:   # thiếu thì gbm chạy hết MAX_ROUNDS mà không có early stopping
             raise ValueError('sl cần siêu tham số đã tune: make("sl", task, **tune("sl", task, X, y, seed))')
-        est = [(k, make(k, task, device, seed, **params["base"][k])) for k in SL_BASE]
+        est = [(k, make(k, task, device, seed, **p)) for k, p in params["base"].items()]
         if clf:
             return StackingClassifier(est, final_estimator=NonNegLogit(), cv=config.CV_FOLDS, stack_method="predict_proba")
         # NNLS làm meta-learner như SuperLearner (van der Laan)

@@ -21,6 +21,7 @@ ml_scenario/
 │   ├── L0.ipynb              # kịch bản mốc L0; tự chứa code, chưa gọi các module ở trên
 │   ├── L0_Y_TUONG.md         # thiết kế của L0
 │   ├── SO_SANH_S1_S3.ipynb   # so sánh 6 phương pháp x 6 learner, vòng 1 (S1 đến S3); gọi simulate/comparison.py, runner, selection
+│   ├── SO_SANH_S2_S3_S6.ipynb # vòng 2, đợt 1 (S2, S3, S6 với n = 2000); đọc lại số liệu vòng 1 ở results/comparison/summary_S1_S3.csv
 │   └── SO_SANH_Y_TUONG.md    # thiết kế của loạt so sánh S1 đến S8
 ├── data/              # do simulate ghi khi chạy: <nhóm>/<kịch bản>/n<n>.parquet (không đưa lên git)
 ├── results/           # do notebook ghi khi chạy: <nhóm>/raw, params, summary, figures, metadata
@@ -78,7 +79,7 @@ flowchart TD
   - Phiên chạy bị ngắt thì chỉ cần chạy lại notebook; các phần đã xong sẽ được bỏ qua.
   - Các notebook cùng nhóm dùng chung raw nếu có cùng kịch bản.
 - **Lỗi fit:** các trường hợp như tách hoàn toàn hay một nhóm quá nhỏ sau trim không làm notebook dừng. Lỗi được ghi vào cột `status` và tính vào tỉ lệ lỗi.
-- **Notebook so sánh (`runner.run`):** raw được ghi theo từng đợt 12 rep cho mọi kịch bản, và vòng chạy tự dừng trước giới hạn 12 giờ của Kaggle. Muốn chạy tiếp thì gắn output của lần trước làm Input rồi chạy lại. Đổi code learner hoặc estimator thì phải xóa `results/comparison/raw/`, vì đợt đã có không được tính lại.
+- **Notebook so sánh (`runner.run`):** raw được ghi theo từng đợt 12 rep cho mọi kịch bản, và vòng chạy tự dừng trước giới hạn 12 giờ của Kaggle. Muốn chạy tiếp thì gắn output của lần trước làm Input rồi chạy lại. Đổi code learner hoặc estimator thì phải xóa `results/comparison/raw/`, vì đợt đã có không được tính lại. Đổi `sl_base` mà giữ nguyên `n` cũng vậy.
 - **Kaggle:** thư mục code chỉ đọc, nên `data/` và `results/` được ghi ra `/kaggle/working`. Các rep được chia đều cho các GPU.
 
 ## 5. Bốn estimator thêm vào
@@ -101,7 +102,7 @@ Vì các điểm này, kết quả của `lasso`, `rf`, `mlp`, `sl` không so tr
 | `lasso` (PS) | 10 giá trị $C$ từ $10^{-4}$ đến $10^4$ | 30 giá trị $C$ từ $10^{-3}$ đến $10$ (`LASSO_CS`) |
 | `rf` | tune và fit cuối đều 300 cây | tune 100 cây (`RF_TUNE_TREES`), fit cuối 300 cây |
 | `mlp` | trần 300 epoch khi tune | trần 1000 epoch (`MAX_ROUNDS`) |
-| `sl` (learner con) | `glm`, `lasso`, `rf`, `gbm`, `mlp` | `glm`, `lasso`, `rf`, `gbm`; bỏ `mlp` vì tune quá lâu (`SL_BASE`) |
+| `sl` (learner con) | `glm`, `lasso`, `rf`, `gbm`, `mlp` | `glm`, `lasso`, `rf`, `gbm`; bỏ `mlp` vì tune quá lâu (`SL_BASE`). Notebook có thể truyền `sl_base` vào `runner.run`; từ vòng 2 của loạt so sánh là `glm`, `lasso`, `gbm` |
 | `sl` (PS) | tầng cuối logistic (phạt L2, có hệ số chặn) trên xác suất | $\operatorname{logit}\hat e=\sum_j w_j\operatorname{logit}\hat p_j$, $w_j\ge0$, không phạt, không hệ số chặn, không ép $\sum_j w_j=1$; $\hat p_j$ chặn vào $[0.001, 0.999]$ (`learners/nnlogit.py`) |
 | `sl` (tune) | tune lại `rf`, `gbm` dù vừa tune xong trên cùng dữ liệu | lấy lại siêu tham số đã tune, kết quả không đổi (`_TUNED` trong `learners/tuning.py`) |
 | `sl` | `make("sl")` không tune vẫn chạy | `make("sl")` báo lỗi nếu thiếu siêu tham số đã tune |

@@ -1,13 +1,16 @@
-# Kịch bản so sánh 6 phương pháp ước lượng ATE với 6 learner
+# Kịch bản so sánh 6 phương pháp ước lượng ATE với các learner
 
 **Mục tiêu.** Trả lời lần lượt hai câu hỏi:
 
 1. Với mỗi phương pháp ước lượng, learner nào hợp nhất?
 2. Trong từng loại dữ liệu, nên dùng cặp (phương pháp, learner) nào?
 
-Notebook vòng 1 (S1 đến S3): [SO_SANH_S1_S3.ipynb](SO_SANH_S1_S3.ipynb).
+| Notebook | Nội dung |
+|---|---|
+| [SO_SANH_S1_S3.ipynb](SO_SANH_S1_S3.ipynb) | vòng 1: S1, S2, S3 với $n=1000$ |
+| [SO_SANH_S2_S3_S6.ipynb](SO_SANH_S2_S3_S6.ipynb) | vòng 2, đợt 1: S2, S3, S6 với $n=2000$ |
 
-Dữ liệu đi từ dễ đến khó: tuyến tính → phi tuyến → tương tác → thêm từng khó khăn → gộp tất cả. Ở mọi kịch bản, ATE thật bằng **1**.
+Dữ liệu đi từ dễ đến khó: tuyến tính → phi tuyến → tương tác → thêm từng khó khăn → gộp hai khó khăn nặng nhất. Ở mọi kịch bản, ATE thật bằng **1**.
 
 ## 1. Những gì được so sánh
 
@@ -24,9 +27,9 @@ Dữ liệu đi từ dễ đến khó: tuyến tính → phi tuyến → tương
 |---|---|
 | `glm` | logistic cho $e$, OLS từng nhóm cho $\mu_0,\mu_1$; chỉ có số hạng bậc nhất |
 | `lasso` | như `glm`, thêm phạt L1 |
-| `rf` | rừng ngẫu nhiên |
+| `rf` | rừng ngẫu nhiên; chỉ có ở vòng 1 |
 | `gbm` | XGBoost |
-| `sl` | Super Learner gộp `glm`, `lasso`, `rf`, `gbm` (**không có** `mlp`) |
+| `sl` | Super Learner, gộp `glm`, `lasso`, `rf`, `gbm` ở vòng 1 và `glm`, `lasso`, `gbm` từ vòng 2 (**không có** `mlp`) |
 | `oracle` | dùng hàm thật $e,\mu_0,\mu_1$, chỉ để đối chiếu |
 
 Công thức từng phương pháp: [CAU_TRUC_MODULE.md](../CAU_TRUC_MODULE.md).
@@ -48,7 +51,7 @@ Giả định "không có biến gây nhiễu bị ẩn" không bao giờ bị p
 | Phương pháp | Cần gì | Dữ liệu đáp ứng bằng cách nào |
 |---|---|---|
 | RA | cả hai nhóm đều có người ở mọi vùng của $X$ | overlap ở mục 2.1 |
-| IPTW, AIPW, TMLE | trọng số không nổ | trọng số thật lớn nhất chỉ $1+e^{2}\approx8.4$ (S6, S8: $1+e^{4}\approx56$) |
+| IPTW, AIPW, TMLE | trọng số không nổ | trọng số thật lớn nhất chỉ $1+e^{2}\approx8.4$ (khi $\kappa=1$: $1+e^{4}\approx56$) |
 | DML-PLR | nhắm **ATO**, chỉ bằng ATE trong một số trường hợp | mọi kịch bản đều có ATO = ATE = 1 (mục 3.3) |
 | BCF | nhiễu chuẩn, phương sai không đổi | $\varepsilon\sim\mathcal N(0,\sigma^2)$, $\sigma$ không phụ thuộc $X$ và $A$ |
 
@@ -124,13 +127,16 @@ $$
 | $\operatorname{Var}(\mu_0)$ | $4\times\tfrac13$ | 1.33 |
 | $R^2$ của kết quả trong nhóm chứng | $1.33/(1.33+\sigma^2)$ | 0.57 |
 | Độ chệch nếu chỉ lấy hiệu hai trung bình | $E[\mu_0\mid A{=}1]-E[\mu_0\mid A{=}0]$, tính trên mẫu 2 triệu dòng | 0.62 |
-| Sai số chuẩn tham chiếu | $\sqrt{V/n}$, $V=\sigma^2\big[2+2(\sinh\kappa/\kappa)^4\big]+\delta^2/3$ | $\sqrt{4.36/n}$, bằng 0.066 khi $n=1000$ |
+| Sai số chuẩn tham chiếu | $\sqrt{V/n}$, $V=\sigma^2\big[2+2(\sinh\kappa/\kappa)^4\big]+\delta^2/3$ | $\sqrt{4.36/n}$, bằng 0.066 khi $n=1000$ và 0.047 khi $n=2000$ |
 
 $V$ là cận phương sai khi không giả định gì về dạng hàm. Đây là mốc tham chiếu, không phải giới hạn tuyệt đối: phương pháp dùng thêm giả định (OLS giả định tuyến tính, DML-PLR giả định $\tau$ hằng) có thể thấp hơn.
 
 ## 4. Các kịch bản
 
-Cỡ mẫu chính $n=1000$, $R=300$ lần lặp.
+| | Cỡ mẫu $n$ | Số lần lặp $R$ |
+|---|---|---|
+| Vòng 1 | 1000 | 144 (dừng vì hết giờ chạy) |
+| Từ vòng 2 | 2000 | 200 |
 
 ### 4.1 Vòng 1: tăng dần độ phức tạp của dạng hàm
 
@@ -142,31 +148,49 @@ Cỡ mẫu chính $n=1000$, $R=300$ lần lặp.
 
 ### 4.2 Vòng 2: thêm từng khó khăn
 
-Cả bốn kịch bản xuất phát từ **S2** và chỉ đổi **một** thứ, nên so với S2 là biết khó khăn nào gây ra thay đổi.
+**Năm điều chỉnh so với thiết kế ban đầu**, dựa trên kết quả vòng 1:
 
-| Mã | Khó khăn | Thay đổi | Hệ quả tính được |
-|---|---|---|---|
-| **S4** | nhiều biến thừa | $p=20$ | 16 biến không liên quan gì đến $A$ và $Y$ |
-| **S5** | nhiễu lớn | $\sigma=2$ | $R^2$ giảm từ 0.57 xuống 0.25 |
-| **S6** | overlap kém | $\kappa=1$ | $e\in[0.018,\ 0.982]$, độ chệch thô tăng từ 0.62 lên 1.06 |
-| **S7** | hiệu ứng không đồng nhất | $\delta=1$ | $\tau(X)$ trải từ 0 đến 2, trung bình vẫn là 1 |
-
-S7: khoảng của BCF tính cho trung bình $\tau(X_i)$ trên đúng mẫu đang có, không phải cho tổng thể. Vì vậy ở S7 báo cáo thêm độ bao phủ của $\frac1n\sum_i\tau(X_i)$ cho mọi phương pháp.
-
-### 4.3 Vòng 3: gộp tất cả
-
-| Mã | Cấu hình |
+| Điều chỉnh | Lý do |
 |---|---|
-| **S8** | S2 cộng cả bốn khó khăn: $p=20$, $\sigma=2$, $\kappa=1$, $\delta=1$ |
+| Tăng $n$ từ 1000 lên 2000, chạy lại S2 làm gốc | ở S2, các ứng viên đạt có $\lvert\text{độ chệch}\rvert/\mathrm{SD}$ từ 0.33 đến 0.40, gần ngưỡng 0.5, nên còn ít chỗ để thêm khó khăn |
+| Chạy S6 trước | RMSE của AIPW, TMLE, DML-PLR chỉ chênh nhau nhiều nhất 0.002. Ba phương pháp dùng $\hat e$ theo cách khác nhau, nên cần đổi overlap để so |
+| Thêm S4L: dữ liệu tuyến tính, 100 biến | `lasso` không đạt ở S2 vì dạng hàm cong, nên thêm biến thừa vào S2 không đo được lợi ích của việc chọn biến |
+| Bỏ `rf`, kể cả trong `sl` | `rf` chiếm gần nửa thời gian chạy và học $\mu$ kém `gbm` ở cả ba kịch bản. Đổi lại, IPTW mất learner có RMSE nhỏ nhất ở S2 và S3, dù learner đó cũng không đạt |
+| S8 chỉ gộp hai khó khăn thay vì bốn | ở S3, mới khó về dạng hàm mà không ứng viên nào đạt |
 
-Nếu vòng 2 đã tăng hoặc giảm mức (mục 4.4) thì S8 dùng mức cuối cùng của từng khó khăn.
+Vì `sl` đổi thành phần nên không so `sl` giữa hai vòng. `glm`, `lasso`, `gbm`, `oracle` giữ nguyên.
+
+Mỗi kịch bản chỉ đổi **một** thứ so với gốc của nó, nên so với gốc là biết khó khăn đó gây ra thay đổi gì.
+
+| Đợt | Mã | Gốc | Khó khăn | Thay đổi | Hệ quả tính được |
+|---|---|---|---|---|---|
+| 1 | **S2** | | (làm gốc) | như vòng 1 | |
+| 1 | **S3** | | dạng hàm đổi chiều | như vòng 1 | |
+| 1 | **S6** | S2 | overlap kém | $\kappa=1$ | $e\in[0.018,\ 0.982]$, độ chệch thô tăng từ 0.62 lên 1.06, sai số chuẩn tham chiếu tăng 1.15 lần |
+| 2 | **S4** | S2 | nhiều biến thừa | $p=20$ | 16 biến không liên quan gì đến $A$ và $Y$ |
+| 2 | **S4L** | S1 | nhiều biến thừa, dữ liệu tuyến tính | $p=100$ | 96 biến không liên quan gì đến $A$ và $Y$ |
+| 2 | **S5** | S2 | nhiễu lớn | $\sigma=2$ | $R^2$ giảm từ 0.57 xuống 0.25 |
+| 2 | **S7** | S2 | hiệu ứng không đồng nhất | $\delta=1$ | $\tau(X)$ trải từ 0 đến 2, trung bình vẫn là 1 |
+
+- **S4L:** so `lasso` với `glm` ngay trong kịch bản này, lấy `oracle` làm mốc. Không cần chạy lại S1 với $n=2000$, vì biến thừa không làm đổi $e,\mu_0,\mu_1$ thật. Riêng BCF vẫn nhận cả 100 biến nên hàng `oracle` của BCF không phải là mốc này.
+- **S7:** khoảng của BCF tính cho trung bình $\tau(X_i)$ trên đúng mẫu đang có, không phải cho tổng thể. Vì vậy ở S7 báo cáo thêm độ bao phủ của $\frac1n\sum_i\tau(X_i)$ cho mọi phương pháp.
+
+### 4.3 Vòng 3: gộp hai khó khăn nặng nhất
+
+**S8** là S2 cộng hai trong bốn khó khăn S4, S5, S6, S7, chọn sau khi vòng 2 xong. Hai khó khăn được chọn là hai kịch bản có mức hại lớn nhất:
+
+$$
+\text{mức hại}(s)=\frac{\text{RMSE trung bình của 6 ứng viên ở } s}{\text{sai số chuẩn tham chiếu của } s}
+$$
+
+Chia cho sai số chuẩn tham chiếu (mục 3.4) để không tính phần khó mà mọi phương pháp đều phải chịu. Mỗi khó khăn dùng mức cuối cùng của nó ở vòng 2 (mục 4.4).
 
 ### 4.4 Khi nào tăng hoặc giảm độ khó
 
 Áp dụng cho S4 đến S7, sau khi có 6 ứng viên của kịch bản đó (mục 6):
 
 - **Quá dễ:** cả 6 ứng viên đều đạt và RMSE lớn nhất không quá $1.1$ lần RMSE nhỏ nhất. Chênh 10% RMSE tương đương chênh khoảng 21% cỡ mẫu ($1.1^2=1.21$), dưới mức đó coi như chưa phân biệt được. Khi ấy tăng lên mức kế tiếp.
-- **Quá khó:** không ứng viên nào đạt. Khi ấy lấy giá trị ở giữa mức này và mức liền trước (trước mức 1 là S2).
+- **Quá khó:** không ứng viên nào đạt. Khi ấy lấy giá trị ở giữa mức này và mức liền trước (trước mức 1 là S2, ví dụ S6 lùi về $\kappa=0.75$).
 
 | Kịch bản | Mức 1 | Mức 2 | Mức 3 |
 |---|---|---|---|
@@ -175,11 +199,19 @@ Nếu vòng 2 đã tăng hoặc giảm mức (mục 4.4) thì S8 dùng mức cu�
 | S6, $\kappa$ (khoảng của $e$) | 1 ($[0.018,0.982]$) | 1.25 ($[0.007,0.993]$) | 1.5 ($[0.002,0.998]$) |
 | S7, $\delta$ (khoảng của $\tau$) | 1 ($[0,2]$) | 2 ($[-1,3]$) | 3 ($[-2,4]$) |
 
+S4L chỉ có một mức.
+
 Từ mức 2 của S6, $e$ thật vượt ra ngoài $[0.01,0.99]$, nên phải hạ ngưỡng chặn xuống 0.005 ($\kappa=1.25$) hoặc 0.002 ($\kappa=1.5$) để không đổi đích ước lượng.
 
 ### 4.5 Cỡ mẫu
 
-Chạy lại S1, S2, S3 với $n=500$ và $n=2000$, chỉ cho 6 ứng viên đã chọn.
+S2 và S3 có ở cả $n=1000$ (vòng 1) và $n=2000$ (vòng 2). So cùng một cặp ở hai cỡ mẫu để biết khó khăn do thiếu dữ liệu hay do learner không biểu diễn được dạng hàm. Độ chệch $b$ được coi là giảm khi
+
+$$
+\lvert b_{1000}\rvert-\lvert b_{2000}\rvert>2\sqrt{\frac{\mathrm{SD}_{1000}^2}{R_{1000}}+\frac{\mathrm{SD}_{2000}^2}{R_{2000}}}
+$$
+
+Không chạy $n=500$, vì ở $n=1000$ các ứng viên của S2 đã gần ngưỡng.
 
 ## 5. Chỉ số và sáu bảng kết quả
 
@@ -220,7 +252,7 @@ Lưu ý khi đọc bảng:
 |---|---|---|
 | Ít lỗi | tỷ lệ lỗi $\le5\%$ | lỗi nhiều hơn thì các lần lặp còn lại không còn đại diện |
 | Chệch nhỏ so với dao động | $\lvert\text{độ chệch}\rvert/\mathrm{SD}\le0.5$ | ở mức 0.5, khoảng 95% còn bao phủ khoảng 92% |
-| Bao phủ không thấp (nếu có SE) | $\ge0.925$ | $0.95-2\sqrt{0.95\times0.05/300}$, tức đã trừ sai số do chỉ lặp 300 lần. Bao phủ cao hơn 0.95 không bị loại, chỉ ghi nhận qua SE/SD |
+| Bao phủ không thấp (nếu có SE) | $\ge0.95-2\sqrt{0.95\times0.05/R}$ | đã trừ sai số do chỉ lặp $R$ lần; bằng 0.919 khi $R=200$. Bao phủ cao hơn 0.95 không bị loại, chỉ ghi nhận qua SE/SD |
 
 Trong các learner đạt, chọn learner có RMSE nhỏ nhất. Nếu không learner nào đạt, vẫn ghi learner có RMSE nhỏ nhất nhưng đánh dấu "không đạt".
 
@@ -235,6 +267,11 @@ Nếu hòa thì chọn learner đơn giản hơn, theo thứ tự `glm` → `las
 
 **Bước 2. So 6 ứng viên với nhau** trong từng kịch bản, cùng quy tắc. Kết quả là cặp tốt nhất của kịch bản đó.
 
+**Hai phép so thêm ở vòng 2:**
+
+- **AIPW, TMLE, DML-PLR có khác nhau không:** với từng learner, so từng đôi trong ba phương pháp, dùng cùng quy tắc hòa ở trên.
+- **Khó khăn làm hại bao nhiêu:** với từng cặp $c$, tính $\mathrm{RMSE}(c,s)/\mathrm{RMSE}(c,\text{S2})$. Mốc để so là tỷ lệ giữa hai sai số chuẩn tham chiếu; vượt mốc là phần do learner hoặc phương pháp.
+
 ## 7. Chiến lược chọn cho từng trường hợp
 
 ### 7.1 Khi nhận ra được loại dữ liệu
@@ -245,7 +282,7 @@ Trong thực tế không biết dữ liệu thuộc S mấy, nên phải nhận 
 |---|---|---|---|
 | Quan hệ gần tuyến tính | sai số CV của `glm` không kém `sl` | S1 | |
 | Quan hệ cong hoặc đổi chiều | sai số CV của `sl` thấp hơn `glm` rõ rệt | S2, S3 | |
-| Nhiều biến so với cỡ mẫu | $p/n$ lớn, `lasso` bỏ nhiều biến | S4 | |
+| Nhiều biến so với cỡ mẫu | $p/n$ lớn, `lasso` bỏ nhiều biến | S4, S4L | |
 | Kết quả khó dự đoán | $R^2$ ngoài mẫu của $\hat\mu$ thấp | S5 | |
 | Hai nhóm ít giống nhau | $\hat e$ gần 0 hoặc 1, cỡ mẫu hiệu dụng của trọng số thấp | S6 | |
 | Hiệu ứng khác nhau giữa các nhóm người | kiến thức chuyên môn; độ trải của $\hat\mu_1-\hat\mu_0$ | S7 | |
@@ -259,4 +296,4 @@ $$
 c^\ast=\arg\min_c\ \max_s\ \text{thua kém}(c,s)
 $$
 
-Giá trị 1 nghĩa là tốt nhất ở kịch bản đó; 1.3 nghĩa là RMSE cao hơn cặp tốt nhất 30%. Tính trên cả 30 cặp (6 phương pháp × 5 learner, không có `oracle`), qua S1 đến S8.
+Giá trị 1 nghĩa là tốt nhất ở kịch bản đó; 1.3 nghĩa là RMSE cao hơn cặp tốt nhất 30%. Từ vòng 2, tính trên 24 cặp (6 phương pháp × `glm`, `lasso`, `gbm`, `sl`) qua mọi kịch bản có $n=2000$; S4L đại diện cho dữ liệu tuyến tính.

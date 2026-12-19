@@ -259,13 +259,13 @@ Các số giây là ước tính; `multiple_confounder` có 10 biến nên có t
 
 **Không ảnh hưởng đến các notebook `SO_SANH_*`.** Các notebook này dùng chung `runner.py`, `learners/` và `estimator/`, và mỗi phiên Kaggle lại clone code mới nhất của branch `scenario_v2`. Vì vậy:
 
-- Code mới nằm ở branch riêng `role_learners`, chỉ gộp vào `scenario_v2` khi `SO_SANH_S2_S3_S6.ipynb` đã chạy đủ số lần lặp.
+- Code mới được viết ở branch riêng `role_learners`, và chỉ gộp vào `scenario_v2` sau khi `SO_SANH_S2_S3_S6.ipynb` đã chạy đủ số lần lặp.
 - Khi không truyền tham số mới, `runner.run` giữ nguyên tên file kết quả, các cột, ngưỡng chặn 0.01 và cách tune. Cột tập hiệu chỉnh chỉ được ghi cho nhóm `role`; nếu ghi cả cho nhóm so sánh thì bảng tóm tắt sẽ tách đợt cũ và đợt mới thành hai hàng.
 - Thêm test: `runner.one_rep` trên S2 và S6 cho ra đúng cùng cột và cùng số trước và sau khi sửa.
 
 ## 8. Chạy trên Kaggle
 
-1. Push `ml_scenario/` lên branch `role_learners` (mục 7), import notebook, bật *Internet*, chọn *Save & Run All*. Để *Accelerator: None*. Ô đầu tự clone code và cài `stochtree`.
+1. Push `ml_scenario/` lên branch `scenario_v2`, import notebook, bật *Internet*, chọn *Save & Run All*. Để *Accelerator: None*. Ô đầu tự clone code và cài `stochtree`.
 2. Phần quét chạy trước, rồi đến phần learner. Phần learner chia thành đợt 8 lần lặp (khoảng 40 phút) và tự dừng trước giới hạn 12 giờ.
 3. Một phiên đủ cho 100 lần lặp. Muốn chạy thêm thì tăng `R`, gắn output của phiên trước làm *Input* rồi chạy lại. Notebook vẫn ra đủ bảng và hình với số lần lặp đang có.
 4. Chạy thử nhanh: đặt `R = 4` (phần learner) và `R_GLM = 20` (phần quét).

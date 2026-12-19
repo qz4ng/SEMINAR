@@ -20,7 +20,7 @@ import pandas as pd
 from .base import sigmoid
 
 GROUP = "comparison"
-ATE = 1.0
+ATE = ATO = 1.0        # đích chung của mọi estimator, kể cả DML-PLR
 
 # Thêm kịch bản bằng cách thêm dòng; tham số không ghi lấy từ DEFAULT
 DEFAULT = dict(p=4, kappa=0.5, sigma=1.0, delta=0.0)
@@ -28,7 +28,11 @@ SCENARIOS = {
     "S1": dict(DEFAULT, shape="linear", label="tuyến tính"),
     "S2": dict(DEFAULT, shape="v", label="phi tuyến (chữ V)"),
     "S3": dict(DEFAULT, shape="interaction", label="tương tác (đổi chiều)"),
+    "S4": dict(DEFAULT, shape="v", p=20, label="phi tuyến + 16 biến thừa"),
+    "S4L": dict(DEFAULT, shape="linear", p=100, label="tuyến tính + 96 biến thừa"),
+    "S5": dict(DEFAULT, shape="v", sigma=2.0, label="phi tuyến + nhiễu lớn"),
     "S6": dict(DEFAULT, shape="v", kappa=1.0, label="phi tuyến + overlap kém"),
+    "S7": dict(DEFAULT, shape="v", delta=1.0, label="phi tuyến + hiệu ứng không đồng nhất"),
 }
 
 

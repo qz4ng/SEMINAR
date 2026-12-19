@@ -48,8 +48,9 @@ def one_rep(sim, scenario: str, n: int, rep: int, learners, methods, device: str
         est = estimate_all(a, y, X, nu, methods, b)
         key = dict(scenario=scenario, n=n, rep=rep, learner=learner, **({} if analysis is None else {"analysis": analysis}))
         info = {"clipped": clipped, **metrics.nuisance_quality(df, {**nu, "e": b["e"]}), **balance.diagnostics(a, b, covs),
-                "sec": time.perf_counter() - t0}
-        rows += [{**key, **r, "truth": metrics.true_value(df, r["estimand"], b, sim.truth(scenario)), **info} for r in est]
+                "sate": float(df["tau"].mean()), "sec": time.perf_counter() - t0}
+        rows += [{**key, **r, "truth": metrics.true_value(df, r["estimand"], b, sim.truth(scenario), getattr(sim, "ATO", None)), **info}
+                 for r in est]
         params += [{**key, **p} for p in nu["params"]]
     return rows, params
 

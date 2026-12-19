@@ -9,6 +9,7 @@
 |---|---|
 | [SO_SANH_S1_S3.ipynb](SO_SANH_S1_S3.ipynb) | vòng 1: S1, S2, S3 với $n=1000$ |
 | [SO_SANH_S2_S3_S6.ipynb](SO_SANH_S2_S3_S6.ipynb) | vòng 2, đợt 1: S2, S3, S6 với $n=2000$ |
+| [SO_SANH_S4_S5_S7.ipynb](SO_SANH_S4_S5_S7.ipynb) | vòng 2, đợt 2: S4, S5, S7, S4L với $n=2000$; đọc lại raw của hai lần chạy trước |
 
 Dữ liệu đi từ dễ đến khó: tuyến tính → phi tuyến → tương tác → thêm từng khó khăn → gộp hai khó khăn nặng nhất. Ở mọi kịch bản, ATE thật bằng **1**.
 
@@ -136,7 +137,9 @@ $V$ là cận phương sai khi không giả định gì về dạng hàm. Đây 
 | | Cỡ mẫu $n$ | Số lần lặp $R$ |
 |---|---|---|
 | Vòng 1 | 1000 | 144 (dừng vì hết giờ chạy) |
-| Từ vòng 2 | 2000 | 200 |
+| Vòng 2, đợt 1 | 2000 | 200 |
+| Vòng 2, đợt 2 | 2000 | 150 (để cả bốn kịch bản xong trong một phiên Kaggle) |
+| Vòng 3 | 2000 | 200 |
 
 ### 4.1 Vòng 1: tăng dần độ phức tạp của dạng hàm
 
@@ -160,6 +163,14 @@ $V$ là cận phương sai khi không giả định gì về dạng hàm. Đây 
 
 Vì `sl` đổi thành phần nên không so `sl` giữa hai vòng. `glm`, `lasso`, `gbm`, `oracle` giữ nguyên.
 
+**Ba điều chỉnh sau đợt 1:**
+
+| Điều chỉnh | Lý do |
+|---|---|
+| Đo độ chệch so với AIPW–`oracle` trên cùng các mẫu, và cộng sai số Monte Carlo vào ngưỡng 0.5 (mục 6) | 200 mẫu S2 của đợt 1 tình cờ lệch: AIPW–`oracle`, vốn không có độ chệch, cũng cho $+0.009$. Trên 12.000 mẫu khác, con số này là $+0.0004\pm0.0004$ |
+| Giữ S2 làm gốc, không giảm độ khó | theo quy tắc cũ, S2 ở đợt 1 bị chấm là quá khó (0/6 phương pháp đạt). Theo quy tắc mới, 2/6 phương pháp đạt |
+| S4L chỉ chạy `glm`, `lasso`, `oracle` | `gbm` và `sl` với 100 biến không chạy kịp trong một phiên. Ba learner này đủ trả lời câu hỏi của S4L |
+
 Mỗi kịch bản chỉ đổi **một** thứ so với gốc của nó, nên so với gốc là biết khó khăn đó gây ra thay đổi gì.
 
 | Đợt | Mã | Gốc | Khó khăn | Thay đổi | Hệ quả tính được |
@@ -180,10 +191,14 @@ Mỗi kịch bản chỉ đổi **một** thứ so với gốc của nó, nên s
 **S8** là S2 cộng hai trong bốn khó khăn S4, S5, S6, S7, chọn sau khi vòng 2 xong. Hai khó khăn được chọn là hai kịch bản có mức hại lớn nhất:
 
 $$
-\text{mức hại}(s)=\frac{\text{RMSE trung bình của 6 ứng viên ở } s}{\text{sai số chuẩn tham chiếu của } s}
+\text{mức hại}(s)=\frac{1}{6}\sum_{m}\frac{\mathrm{RMSE}^{\text{net}}_{\min}(m,s)}{\mathrm{RMSE}^{\text{net}}_{\min}(m,\text{S2})}\Bigg/\frac{\mathrm{SE}_{\text{ref}}(s)}{\mathrm{SE}_{\text{ref}}(\text{S2})}
 $$
 
-Chia cho sai số chuẩn tham chiếu (mục 3.4) để không tính phần khó mà mọi phương pháp đều phải chịu. Mỗi khó khăn dùng mức cuối cùng của nó ở vòng 2 (mục 4.4).
+- $m$ chạy qua 6 phương pháp; $\mathrm{RMSE}^{\text{net}}_{\min}(m,s)$ là $\mathrm{RMSE}^{\text{net}}$ (mục 5) nhỏ nhất của $m$ qua các learner, không tính `oracle`.
+- Chia cho tỷ lệ sai số chuẩn tham chiếu $\mathrm{SE}_{\text{ref}}$ (mục 3.4) để không tính phần khó mà mọi phương pháp đều phải chịu. Bằng 1 nghĩa là chỉ khó thêm đúng phần đó.
+- Mỗi phương pháp được chia cho chính nó ở S2 trước khi lấy trung bình. Nếu lấy trung bình RMSE rồi mới chia thì IPTW, có RMSE gấp khoảng ba lần các phương pháp tốt nhất, sẽ quyết định gần hết kết quả.
+
+Mỗi khó khăn dùng mức cuối cùng của nó ở vòng 2 (mục 4.4).
 
 ### 4.4 Khi nào tăng hoặc giảm độ khó
 
@@ -220,8 +235,10 @@ Với $\hat\theta_r$ là ước lượng ở lần lặp $r$ và ATE = 1:
 | Chỉ số | Công thức | Cho biết |
 |---|---|---|
 | Độ chệch | $\bar\theta-1$ | sai lệch có hệ thống |
+| Độ chệch trừ oracle, $b^{\text{net}}$ | $\frac1R\sum_r\big(\hat\theta_r-\hat\theta_r^{\text{AIPW–oracle}}\big)$ | sai lệch có hệ thống, đã bỏ phần do các mẫu tình cờ lệch |
 | SD | độ lệch chuẩn của $\hat\theta_r$ | dao động giữa các mẫu |
-| **RMSE** | $\sqrt{\frac1R\sum_r(\hat\theta_r-1)^2}$ | sai số tổng, dùng để xếp hạng |
+| **RMSE** | $\sqrt{\frac1R\sum_r(\hat\theta_r-1)^2}$ | sai số tổng, dùng để xếp hạng trong một kịch bản |
+| $\mathrm{RMSE}^{\text{net}}$ | $\sqrt{(b^{\text{net}})^2+\mathrm{SD}^2}$ | dùng khi so hai kịch bản, vì chúng chạy trên những mẫu khác nhau |
 | Độ bao phủ | tỷ lệ khoảng 95% chứa 1 | khoảng tin cậy có đáng tin không |
 | SE/SD | SE trung bình chia SD | SE ước lượng cao hay thấp hơn thực tế |
 | Tỷ lệ lỗi | số lần lặp lỗi $/R$ | độ ổn định |
@@ -251,8 +268,10 @@ Lưu ý khi đọc bảng:
 | Điều kiện | Ngưỡng | Lý do |
 |---|---|---|
 | Ít lỗi | tỷ lệ lỗi $\le5\%$ | lỗi nhiều hơn thì các lần lặp còn lại không còn đại diện |
-| Chệch nhỏ so với dao động | $\lvert\text{độ chệch}\rvert/\mathrm{SD}\le0.5$ | ở mức 0.5, khoảng 95% còn bao phủ khoảng 92% |
-| Bao phủ không thấp (nếu có SE) | $\ge0.95-2\sqrt{0.95\times0.05/R}$ | đã trừ sai số do chỉ lặp $R$ lần; bằng 0.919 khi $R=200$. Bao phủ cao hơn 0.95 không bị loại, chỉ ghi nhận qua SE/SD |
+| Chệch nhỏ so với dao động | $\dfrac{\lvert b^{\text{net}}\rvert}{\mathrm{SD}}\le0.5+2\,\dfrac{\mathrm{SE}(b^{\text{net}})}{\mathrm{SD}}$ | ở mức 0.5, khoảng 95% còn bao phủ khoảng 92%; số hạng sau là sai số do chỉ lặp $R$ lần |
+| Bao phủ không thấp (nếu có SE) | $\ge0.95-2\sqrt{0.95\times0.05/R}$ | đã trừ sai số do chỉ lặp $R$ lần; bằng 0.919 khi $R=200$ và 0.914 khi $R=150$. Bao phủ cao hơn 0.95 không bị loại, chỉ ghi nhận qua SE/SD |
+
+Ở đây $\mathrm{SE}(b^{\text{net}})$ là độ lệch chuẩn của $\hat\theta_r-\hat\theta_r^{\text{AIPW–oracle}}$ chia $\sqrt R$. AIPW dùng hàm thật không có độ chệch, nên trừ nó đi không làm đổi giá trị mà $b^{\text{net}}$ ước lượng, chỉ bớt dao động. Hai notebook của vòng 1 và đợt 1 chấm bằng quy tắc cũ ($\lvert\text{độ chệch}\rvert/\mathrm{SD}\le0.5$); notebook đợt 2 chấm lại S2 và S6 theo quy tắc này.
 
 Trong các learner đạt, chọn learner có RMSE nhỏ nhất. Nếu không learner nào đạt, vẫn ghi learner có RMSE nhỏ nhất nhưng đánh dấu "không đạt".
 
@@ -270,7 +289,7 @@ Nếu hòa thì chọn learner đơn giản hơn, theo thứ tự `glm` → `las
 **Hai phép so thêm ở vòng 2:**
 
 - **AIPW, TMLE, DML-PLR có khác nhau không:** với từng learner, so từng đôi trong ba phương pháp, dùng cùng quy tắc hòa ở trên.
-- **Khó khăn làm hại bao nhiêu:** với từng cặp $c$, tính $\mathrm{RMSE}(c,s)/\mathrm{RMSE}(c,\text{S2})$. Mốc để so là tỷ lệ giữa hai sai số chuẩn tham chiếu; vượt mốc là phần do learner hoặc phương pháp.
+- **Khó khăn làm hại bao nhiêu:** với từng cặp $c$, tính $\mathrm{RMSE}^{\text{net}}(c,s)/\mathrm{RMSE}^{\text{net}}(c,\text{S2})$. Mốc để so là tỷ lệ giữa hai sai số chuẩn tham chiếu; vượt mốc là phần do learner hoặc phương pháp.
 
 ## 7. Chiến lược chọn cho từng trường hợp
 
@@ -282,10 +301,10 @@ Trong thực tế không biết dữ liệu thuộc S mấy, nên phải nhận 
 |---|---|---|---|
 | Quan hệ gần tuyến tính | sai số CV của `glm` không kém `sl` | S1 | |
 | Quan hệ cong hoặc đổi chiều | sai số CV của `sl` thấp hơn `glm` rõ rệt | S2, S3 | |
-| Nhiều biến so với cỡ mẫu | $p/n$ lớn, `lasso` bỏ nhiều biến | S4, S4L | |
+| Nhiều biến so với cỡ mẫu | $p/n$ lớn | S4, S4L | |
 | Kết quả khó dự đoán | $R^2$ ngoài mẫu của $\hat\mu$ thấp | S5 | |
 | Hai nhóm ít giống nhau | $\hat e$ gần 0 hoặc 1, cỡ mẫu hiệu dụng của trọng số thấp | S6 | |
-| Hiệu ứng khác nhau giữa các nhóm người | kiến thức chuyên môn; độ trải của $\hat\mu_1-\hat\mu_0$ | S7 | |
+| Hiệu ứng khác nhau giữa các nhóm người | kiến thức chuyên môn; độ lệch chuẩn của $\hat\mu_1(X)-\hat\mu_0(X)$ giữa các cá thể (ghi từ đợt 2) | S7 | |
 
 ### 7.2 Khi không nhận ra được
 
@@ -296,4 +315,4 @@ $$
 c^\ast=\arg\min_c\ \max_s\ \text{thua kém}(c,s)
 $$
 
-Giá trị 1 nghĩa là tốt nhất ở kịch bản đó; 1.3 nghĩa là RMSE cao hơn cặp tốt nhất 30%. Từ vòng 2, tính trên 24 cặp (6 phương pháp × `glm`, `lasso`, `gbm`, `sl`) qua mọi kịch bản có $n=2000$; S4L đại diện cho dữ liệu tuyến tính.
+Giá trị 1 nghĩa là tốt nhất ở kịch bản đó; 1.3 nghĩa là RMSE cao hơn cặp tốt nhất 30%. Từ vòng 2, tính trên 24 cặp (6 phương pháp × `glm`, `lasso`, `gbm`, `sl`) qua S1 đến S7. S1 lấy từ vòng 1 ($n=1000$, khi đó `sl` còn gộp `rf`). S4L không tính vì không chạy `gbm` và `sl`.

@@ -2,11 +2,12 @@
 selection.py - Chọn ứng viên từ kết quả Monte Carlo và viết nhận xét ngắn theo số liệu
 (quy tắc: mục 4.4, 6 và 7.2 của notebook/SO_SANH_Y_TUONG.md).
 
+add_net      bias đo so với AIPW + oracle trên cùng các mẫu: bỏ phần lệch do các mẫu rút được
 check        một cặp (estimator, learner) "đạt" khi ít lỗi, chệch nhỏ so với dao động, và bao phủ không thấp (nếu có SE)
 pick         trong một nhóm cặp: ưu tiên cặp đạt, lấy RMSE nhỏ nhất; hòa thì lấy learner đơn giản hơn
 candidates   bước 1: learner tốt nhất của từng estimator, trong từng kịch bản
 winners      bước 2: so các ứng viên với nhau trong từng kịch bản
-versus       cùng learner: so từng đôi estimator theo từng rep (AIPW, TMLE, DML-PLR có khác nhau không)
+versus       cùng learner: so từng đôi estimator theo từng rep (AIPW, TMLE, DML-PLR có khác nhau không), hoặc ngược lại
 shift        cùng cặp ở hai điều kiện (n = 1000 và 2000, S2 và S6): bias, RMSE đổi bao nhiêu
 set_effect   cùng cặp, cùng các mẫu, hai tập hiệu chỉnh (nhóm role): ước lượng đổi bao nhiêu
 regret       RMSE của mọi cặp chia cho RMSE nhỏ nhất của kịch bản; cột "xấu nhất" là giá trị lớn nhất qua các kịch bản
@@ -24,23 +25,44 @@ from . import config
 from .plots import label
 
 MAX_FAIL = 0.05        # tỉ lệ lỗi tối đa
-MAX_BIAS_SD = 0.5      # |bias| / SD tối đa: ở mức này CI 95% còn bao phủ khoảng 92%
+MAX_BIAS_SD = 0.5      # |bias| / SD tối đa, chưa kể dung sai Monte Carlo: ở mức này CI 95% còn bao phủ khoảng 92%
 TOO_EASY = 1.1         # RMSE lớn nhất / nhỏ nhất không quá mức này thì coi như chưa phân biệt được
 SIMPLE = ("glm", "lasso", "rf", "gbm", "sl")      # đơn giản -> phức tạp
 PAIR = ["estimator", "learner"]
 
 
+def add_net(summary: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
+    """
+    Thêm bias_net = trung bình theo rep của ước lượng trừ AIPW + oracle trên cùng mẫu, se_net = SE Monte Carlo của nó, và
+    rmse_net = sqrt(bias_net^2 + SD^2). AIPW dùng e, mu thật có kỳ vọng đúng bằng ATE, nên bias_net có cùng kỳ vọng với bias nhưng
+    ít dao động hơn. Chỉ đúng khi mọi estimator cùng đích là ATE (nhóm comparison).
+    """
+    by = ["scenario", "n"]
+    ok = raw[raw.status.eq("ok")]
+    ref = ok[ok.learner.eq("oracle") & ok.estimator.eq("aipw")].set_index([*by, "rep"]).est.rename("ref")
+    ok = ok.join(ref, on=[*by, "rep"])
+    t = ok.assign(net=ok.est - ok.ref).groupby([*by, *PAIR]).net.agg(bias_net="mean", sd="std", k="count")
+    t["se_net"] = t.sd / np.sqrt(t.k)
+    out = summary.join(t[["bias_net", "se_net"]], on=[*by, *PAIR])
+    return out.assign(rmse_net=np.sqrt(out.bias_net ** 2 + out.emp_sd ** 2))
+
+
 def check(summary: pd.DataFrame) -> pd.DataFrame:
-    """Bỏ oracle; thêm bias_sd, why (các điều kiện không đạt, "" nếu đạt) và passed."""
+    """
+    Bỏ oracle; thêm bias_sd, bias_max (ngưỡng của bias_sd), why (các điều kiện không đạt, "" nếu đạt) và passed.
+    Bảng đã qua add_net: bias_sd tính từ bias_net và ngưỡng được nới 2 SE Monte Carlo; chưa qua thì dùng bias và ngưỡng MAX_BIAS_SD.
+    """
     s = summary[summary.learner != "oracle"].copy()
-    s["bias_sd"] = s.bias.abs() / s.emp_sd
+    net = "bias_net" in s
+    s["bias_sd"] = (s.bias_net if net else s.bias).abs() / s.emp_sd
+    s["bias_max"] = MAX_BIAS_SD + (2 * s.se_net / s.emp_sd if net else 0)
     cov_min = 1 - config.ALPHA - 2 * np.sqrt(config.ALPHA * (1 - config.ALPHA) / s.valid_reps.clip(lower=1))
 
     def why(r):
         out = []
         if not r.failure_rate <= MAX_FAIL:
             out.append(f"lỗi {r.failure_rate:.0%}")
-        if r.valid_reps and not r.bias_sd <= MAX_BIAS_SD:
+        if r.valid_reps and not r.bias_sd <= r.bias_max:
             out.append(f"chệch {r.bias_sd:.2f} SD")
         if r.coverage < cov_min[r.name]:          # NaN (RA với learner học máy): không xét
             out.append(f"bao phủ {r.coverage:.2f}")
@@ -57,7 +79,7 @@ def _errors(raw: pd.DataFrame) -> pd.DataFrame:
     return ((ok.est - ok.truth) ** 2).groupby([ok.rep, ok.estimator, ok.learner]).first().unstack(PAIR)
 
 
-def _gap(err: pd.DataFrame, a: tuple, b: tuple) -> tuple:
+def _gap(err: pd.DataFrame, a, b) -> tuple:
     """Trung bình và 2 SE của hiệu sai số bình phương a - b, chỉ trên các rep cả hai cùng chạy được."""
     d = (err[a] - err[b]).dropna()
     return d.mean(), 2 * d.std(ddof=1) / np.sqrt(len(d))
@@ -103,19 +125,22 @@ def winners(raw: pd.DataFrame, cand: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
-def versus(raw: pd.DataFrame, estimators) -> pd.DataFrame:
+def versus(raw: pd.DataFrame, items, vary: str = "estimator") -> pd.DataFrame:
     """
-    Mỗi (kịch bản, learner, đôi estimator a-b) một dòng. distance: hai ước lượng trên cùng một mẫu thường cách nhau bao nhiêu
-    (căn của trung bình bình phương). better: estimator có sai số nhỏ hơn rõ rệt, "" nếu hòa (cùng quy tắc với pick).
+    items: các estimator (vary="estimator", so trong cùng learner) hoặc các learner (vary="learner", so trong cùng estimator).
+    Mỗi (kịch bản, learner hoặc estimator giữ cố định, đôi a-b) một dòng. distance: hai ước lượng trên cùng một mẫu thường cách nhau
+    bao nhiêu (căn của trung bình bình phương). better: bên có sai số nhỏ hơn rõ rệt, "" nếu hòa (cùng quy tắc với pick).
     """
+    fixed = {"estimator": "learner", "learner": "estimator"}[vary]
     out = []
-    for (sc, l), g in raw[raw.estimator.isin(estimators)].groupby(["scenario", "learner"], sort=False):
-        err, est = _errors(g), g[g.status.eq("ok")].pivot(index="rep", columns="estimator", values="est")
-        for a, b in combinations([m for m in estimators if m in est], 2):
-            mean, band = _gap(err, (a, l), (b, l))
-            out.append({"scenario": sc, "learner": l, "a": a, "b": b, "distance": float(np.sqrt(((est[a] - est[b]) ** 2).mean())),
+    for (sc, f), g in raw[raw[vary].isin(items)].groupby(["scenario", fixed], sort=False):
+        err = _errors(g).xs(f, axis=1, level=fixed)
+        est = g[g.status.eq("ok")].pivot(index="rep", columns=vary, values="est")
+        for a, b in combinations([v for v in items if v in est], 2):
+            mean, band = _gap(err, a, b)
+            out.append({"scenario": sc, fixed: f, "a": a, "b": b, "distance": float(np.sqrt(((est[a] - est[b]) ** 2).mean())),
                         "better": a if mean < -band else b if mean > band else ""})
-    return pd.DataFrame(out, columns=["scenario", "learner", "a", "b", "distance", "better"])
+    return pd.DataFrame(out, columns=["scenario", fixed, "a", "b", "distance", "better"])
 
 
 def shift(before: pd.DataFrame, after: pd.DataFrame, on) -> pd.DataFrame:
@@ -163,6 +188,7 @@ def say_candidates(summary: pd.DataFrame, cand: pd.DataFrame, estimator: str) ->
     lines = []
     for r in cand[cand.estimator.eq(estimator)].itertuples():
         text = f"- **{r.scenario}:** chọn `{r.learner}`, RMSE {r.rmse:.3f}, bias {r.bias:+.3f}"
+        text += f" (trừ oracle {r.bias_net:+.3f})" if "bias_net" in cand else ""
         text += f" (**không đạt**: {r.why})." if not r.passed else "."
         if r.tied:
             text += " Hòa với " + ", ".join(f"`{l}`" for _, l in r.tied) + "."

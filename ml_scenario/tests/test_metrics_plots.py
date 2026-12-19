@@ -37,6 +37,8 @@ def test_true_value():
     assert metrics.true_value(df, "ATE", None, 2.5) == 2.5
     assert metrics.true_value(df, "ATE", {"keep": np.array([True, True, False])}, 2.5) == 1.5
     assert np.isclose(metrics.true_value(df, "ATO", None, 0), (0.09 * 1 + 0.25 * 2 + 0.09 * 3) / 0.43)
+    assert metrics.true_value(df, "ATO", None, 0, ato=7.0) == 7.0
+    assert metrics.true_value(df, "ATO", {"keep": np.array([True, True, False])}, 0, ato=7.0) != 7.0     # trim thì đích đổi theo
 
 
 def test_ratio_table():

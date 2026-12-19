@@ -8,7 +8,7 @@ from ml_scenario.learners import tuning
 from ml_scenario.simulate import comparison as sim
 from ml_scenario.simulate import role
 
-BIG = {s: sim.generate(s, 200_000, 1) for s in sim.SCENARIOS}
+BIG = {s: sim.generate(s, 200_000, 1) for s in ("S1", "S2", "S3", "S6", "S7")}
 
 
 # ------------------------------------------------------------------ DGP
@@ -40,6 +40,23 @@ def test_s6_is_s2_with_poor_overlap():
     assert runner.CLIP < 1 / (1 + np.exp(4)) < df.e.min() and df.e.max() < 1 / (1 + np.exp(-4)) < 1 - runner.CLIP
     naive = df.Y[df.A == 1].mean() - df.Y[df.A == 0].mean()
     assert naive - sim.ATE == pytest.approx(1.06, abs=0.02)
+
+
+@pytest.mark.parametrize("s, base, changed", [("S4", "S2", {"p": 20}), ("S4L", "S1", {"p": 100}), ("S5", "S2", {"sigma": 2.0}),
+                                              ("S6", "S2", {"kappa": 1.0}), ("S7", "S2", {"delta": 1.0})])
+def test_round_two_changes_one_thing(s, base, changed):
+    assert {k: v for k, v in sim.SCENARIOS[s].items() if k != "label" and v != sim.SCENARIOS[base][k]} == changed
+    assert sim.design(sim.generate(s, 50, 0), s).shape == (50, 1 + sim.SCENARIOS[s]["p"])
+
+
+def test_s7_has_one_target_for_every_estimator():
+    """tau(X) trải từ 0 đến 2 nhưng đích vẫn là 1 cho mọi estimator; ATO của từng mẫu dao động nên không được dùng làm giá trị thật."""
+    df = BIG["S7"]
+    assert df.tau.min() < 0.01 and df.tau.max() > 1.99 and df.mu0.equals(sim.generate("S2", 200_000, 1).mu0)
+    d = pd.DataFrame(runner.one_rep(sim, "S7", 300, 0, ["glm", "oracle"], ["ra", "aipw", "dml_plr"])[0])
+    assert d.truth.eq(1).all() and d.sate.nunique() == 1 and d.sate[0] != 1
+    o = d[d.learner.eq("oracle")]
+    assert o.sd_cate.iloc[0] == pytest.approx(1 / np.sqrt(3), abs=0.05) and o.est.iloc[0] == pytest.approx(d.sate[0])
 
 
 @pytest.mark.parametrize("delta", [0.0, 1.0])
@@ -199,6 +216,21 @@ def test_pick_flags_when_nothing_passes_and_skips_missing_coverage():
     assert selection.candidates(raw, s).iloc[0].passed
 
 
+def test_add_net_removes_the_luck_of_the_draw():
+    """Mọi cặp cùng lệch 0.04 do các mẫu rút được: bias cũ loại cặp gbm, bias_net thì không; glm chệch thật nên vẫn bị loại."""
+    raw, s = _fake({("aipw", "oracle"): (0.0, 0.07, 0.07), ("aipw", "gbm"): (0.01, 0.07, 0.08), ("aipw", "glm"): (0.08, 0.07, 0.08)})
+    raw["est"] += 0.04 - (raw.est[raw.learner.eq("oracle")].mean() - 1)
+    s = metrics.summarize(raw)
+    net = selection.add_net(s, raw)
+    v = net.set_index("learner")
+    assert v.bias_net["oracle"] == 0 and v.bias_net["gbm"] == pytest.approx(0.01, abs=0.01) and v.bias["gbm"] == pytest.approx(0.05, abs=0.01)
+    assert v.se_net["gbm"] < v.mc_se_bias["gbm"] and v.rmse_net["gbm"] < v.rmse["gbm"]
+    old, new = (selection.check(t).set_index("learner") for t in (s, net))
+    assert "chệch" in old.why["gbm"] and "chệch" not in new.why["gbm"] and "chệch" in new.why["glm"]
+    assert old.bias_max.eq(0.5).all() and new.bias_max["gbm"] == pytest.approx(0.5 + 2 * v.se_net["gbm"] / v.emp_sd["gbm"])
+    assert "trừ oracle" in selection.say_candidates(net, selection.candidates(raw, net), "aipw")
+
+
 def test_failures_disqualify():
     raw, s = _fake({("iptw", "glm"): (0, 0.07, 0.07), ("iptw", "rf"): (0, 0.05, 0.05)})
     raw.loc[raw.learner.eq("rf") & raw.rep.lt(30), ["est", "status"]] = [np.nan, "x"]
@@ -237,6 +269,13 @@ def test_versus_finds_the_better_estimator_and_skips_failed_ones():
     assert v.learner.eq("gbm").all() and list(zip(v.a, v.b, v.better)) == [
         ("aipw", "tmle", ""), ("aipw", "dml_plr", "aipw"), ("tmle", "dml_plr", "tmle")]
     assert v.distance[0] < 0.05 < 0.15 < v.distance[1]
+
+
+def test_versus_can_compare_learners_within_an_estimator():
+    raw, _ = _fake({("aipw", "glm"): (0.2, 0.07, 0.07), ("aipw", "lasso"): (0, 0.07, 0.07), ("ra", "glm"): (0, 0.07, 0.07),
+                    ("ra", "lasso"): (0, 0.07, 0.07)})
+    v = selection.versus(raw, ["glm", "lasso"], vary="learner").set_index("estimator")
+    assert v.better.to_dict() == {"aipw": "lasso", "ra": ""}
 
 
 def test_set_effect_is_paired_by_sample():

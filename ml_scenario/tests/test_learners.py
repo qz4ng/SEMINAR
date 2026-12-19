@@ -1,4 +1,5 @@
 import functools
+import json
 
 import numpy as np
 import pytest
@@ -58,6 +59,27 @@ def test_rf_crossfit_is_reproducible(monkeypatch):
     assert n1["status"] == {"e": "ok", "mu": "ok"} and not n1["parametric"]
     assert np.array_equal(n1["e"], n2["e"]) and np.array_equal(n1["mu1"], n2["mu1"])
     assert len(n1["params"]) == 2 * 3
+
+
+def test_tune_once_uses_the_full_sample_and_keeps_predictions_out_of_fold(monkeypatch):
+    _cheap(monkeypatch)
+    X, a, y, _ = _rep()
+    sizes = []
+    monkeypatch.setattr(nuisance, "tune", lambda name, task, X, *args, _tune=nuisance.tune, **kw: sizes.append(len(X)) or _tune(name, task, X, *args, **kw))
+    nu = fit_nuisance(X, a, y, "rf", seed=0, k_folds=2, tune_once=True)
+    assert sizes == [300, (a == 0).sum(), (a == 1).sum()]                  # e, mu0, mu1: mỗi hàm một lần, không theo fold
+    assert nu["status"] == {"e": "ok", "mu": "ok"} and [p["fold"] for p in nu["params"]] == [-1] * 3
+    flipped = fit_nuisance(X, a, np.where(np.arange(300) == 0, y + 100, y), "rf", seed=0, k_folds=2, tune_once=True, need=("e",))
+    assert np.array_equal(flipped["e"], fit_nuisance(X, a, y, "rf", seed=0, k_folds=2, tune_once=True, need=("e",))["e"])
+
+
+def test_gbm_and_super_learner_share_tuned_params_when_tuning_once(monkeypatch):
+    pytest.importorskip("xgboost")
+    _cheap(monkeypatch)
+    X, a, y, _ = _rep()
+    nu = {l: fit_nuisance(X, a, y, l, seed=0, k_folds=2, sl_base=("glm", "gbm"), tune_once=True) for l in ("gbm", "sl")}
+    gbm, sl = ([json.loads(p["params"]) for p in nu[l]["params"]] for l in ("gbm", "sl"))
+    assert gbm == [p["base"]["gbm"] for p in sl] and nu["sl"]["status"] == {"e": "ok", "mu": "ok"}
 
 
 @pytest.mark.parametrize("name", ["gbm", "mlp"])

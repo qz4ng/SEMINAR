@@ -6,6 +6,7 @@ glm     statsmodels Logit (báo lỗi rõ: rank_deficient, perfect_separation, p
         => estimator dùng SE hiệu chỉnh (IPTW, RA).
 ML      cross-fitting K_FOLDS fold phân tầng theo A; trong mỗi fold: tune trên phần train -> refit -> dự đoán fold.
         Bỏ cột hằng (cột chặn); không còn cột nào thì quay về glm.
+        tune_once=True: tune một lần trên cả mẫu rồi giữ siêu tham số đó ở mọi fold (dự đoán vẫn ngoài fold).
 oracle  e, mu0, mu0 + tau thật (truth là DataFrame của rep).
 """
 
@@ -72,12 +73,13 @@ def _try(nu, part, fn):
 
 
 def fit_nuisance(X, a, y, learner: str, seed, device: str = "cpu", need=("e", "mu"),
-                 k_folds: int = config.K_FOLDS, truth=None, sl_base=None) -> dict:
+                 k_folds: int = config.K_FOLDS, truth=None, sl_base=None, tune_once: bool = False) -> dict:
     """
     X: ma trận thiết kế có cột chặn; seed: SeedSequence (config.seed_for(..., stream=1)) hoặc int.
     sl_base: learner con của sl, None = SL_BASE.
     Trả dict: e, mu0, mu1 (None nếu không cần hoặc lỗi), status {e, mu}, parametric, learner,
-    params (list {nuisance, fold, params(JSON)}: siêu tham số được chọn), seed (int, cho estimator có ngẫu nhiên).
+    params (list {nuisance, fold, params(JSON)}: siêu tham số được chọn; fold = -1 khi tune_once), seed (int, cho estimator
+    có ngẫu nhiên).
     """
     nu = {"learner": learner, "e": None, "mu0": None, "mu1": None, "parametric": False, "params": [],
           "status": {k: "ok" for k in need}, "seed": int(np.random.default_rng(seed).integers(2 ** 31 - 1))}
@@ -108,12 +110,25 @@ def fit_nuisance(X, a, y, learner: str, seed, device: str = "cpu", need=("e", "m
     pred = {k: np.full(n, np.nan) for k in ("e", "mu0", "mu1")}
     folds = StratifiedKFold(k_folds, shuffle=True, random_state=draw()).split(Xml, a)
 
+    once = {}
+
+    def choose(name, task, rows, target, s, k):
+        p = tune(learner, task, Xml[rows], target[rows], s, device, sl_base=sl_base)
+        nu["params"].append({"nuisance": name, "fold": k, "params": json.dumps(p, default=str)})
+        return p
+
     def one(name, task, rows, target, test, k):
         s = draw()
-        p = tune(learner, task, Xml[rows], target[rows], s, device, sl_base=sl_base)
+        p = once[name] if tune_once else choose(name, task, rows, target, s, k)
         m = fit(make(learner, task, device, s, **p), learner, Xml[rows], target[rows])
         pred[name][test] = predict(m, task, Xml[test])
-        nu["params"].append({"nuisance": name, "fold": k, "params": json.dumps(p, default=str)})
+
+    if tune_once:
+        if "e" in need:
+            _try(nu, "e", lambda: once.update(e=choose("e", "clf", np.arange(n), a, draw(), -1)))
+        if "mu" in need:
+            for t in (0, 1):
+                _try(nu, "mu", lambda t=t: once.update({f"mu{t}": choose(f"mu{t}", "reg", np.flatnonzero(a == t), y, draw(), -1)}))
 
     for k, (tr, te) in enumerate(folds):
         if "e" in need and nu["status"]["e"] == "ok":

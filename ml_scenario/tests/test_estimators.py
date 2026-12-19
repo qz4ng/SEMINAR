@@ -183,6 +183,13 @@ def test_bcf_recovers_ate(small_forests):
     assert ESTIMATORS["bcf"](a, y, X, nu) == (est, se)
 
 
+def test_ra_keeps_its_se_unless_rows_are_dropped():
+    a, y, X, *_ = _data(400, 6)
+    nu = fit_nuisance(X, a, y, "glm", seed=0)
+    se = {m: estimate_all(a, y, X, nu, ["ra"], balance.apply(a, nu["e"], m))[0]["se"] for m in ("none", "clip_ps:0.4", "winsorize:0.9", "trim:0.3")}
+    assert se["none"] == se["clip_ps:0.4"] == se["winsorize:0.9"] > 0 and np.isnan(se["trim:0.3"])
+
+
 @pytest.mark.parametrize("method", ["none", "trim:0.3", "clip_ps", "winsorize:0.9"])
 def test_ml_estimators_run_after_balance(method, small_forests):
     pytest.importorskip("stochtree")

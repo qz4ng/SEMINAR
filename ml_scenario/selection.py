@@ -8,6 +8,7 @@ candidates   bước 1: learner tốt nhất của từng estimator, trong từn
 winners      bước 2: so các ứng viên với nhau trong từng kịch bản
 versus       cùng learner: so từng đôi estimator theo từng rep (AIPW, TMLE, DML-PLR có khác nhau không)
 shift        cùng cặp ở hai điều kiện (n = 1000 và 2000, S2 và S6): bias, RMSE đổi bao nhiêu
+set_effect   cùng cặp, cùng các mẫu, hai tập hiệu chỉnh (nhóm role): ước lượng đổi bao nhiêu
 regret       RMSE của mọi cặp chia cho RMSE nhỏ nhất của kịch bản; cột "xấu nhất" là giá trị lớn nhất qua các kịch bản
 Learner oracle không bao giờ là ứng viên.
 """
@@ -129,6 +130,19 @@ def shift(before: pd.DataFrame, after: pd.DataFrame, on) -> pd.DataFrame:
     t["trend"] = np.select([change < -band, change > band], ["giảm", "tăng"], "không rõ")
     t["rmse_ratio"] = t.rmse_after / t.rmse_before
     return t
+
+
+def set_effect(raw: pd.DataFrame, base: str) -> pd.DataFrame:
+    """
+    Đổi tập hiệu chỉnh từ base sang từng tập khác, mỗi (kịch bản, n, learner, estimator, analysis) một dòng.
+    delta: trung bình theo rep của ước lượng(analysis) - ước lượng(base); band = 2 SE của delta; clear = |delta| > band.
+    """
+    by = ["scenario", "n", "learner", "estimator"]
+    est = raw[raw.status.eq("ok")].set_index([*by, "rep", "analysis"]).est.unstack("analysis")
+    d = est.drop(columns=base).sub(est[base], axis=0).melt(ignore_index=False, value_name="d").dropna()
+    out = d.groupby([*by, "analysis"], sort=False).d.agg(delta="mean", sd="std", reps="count").reset_index()
+    out["band"] = 2 * out.sd / np.sqrt(out.reps)
+    return out.assign(clear=out.delta.abs() > out.band).drop(columns="sd")
 
 
 def regret(summary: pd.DataFrame) -> pd.DataFrame:

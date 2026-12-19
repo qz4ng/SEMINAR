@@ -70,20 +70,77 @@ def test_role_scenarios_and_roles():
     assert role.recommended_adjustment_set("all") == ["C1", "C2", "P"]
 
 
+NEW_ROLES = ["omitted_confounder", "multiple_confounder", "correlated_confounder", "opposite_confounder"]
+
+
+def _separated(edges, a, y, given):
+    """d-separation của a và y khi biết given: đồ thị moral của các tổ tiên, bỏ given, không còn đường nối a với y."""
+    keep = set().union({a, y}, given, *(role.ancestors(edges, v) for v in (a, y, *given)))
+    e = [(s, d) for s, d in edges if d in keep]
+    e += [(p, q) for p, c in e for q, c2 in e if c == c2 and p != q]
+    links = [(s, d) for s, d in e + [(d, s) for s, d in e] if not {s, d} & set(given)]
+    return y not in role.descendants(links, a)
+
+
+@pytest.mark.parametrize("name", role.SCENARIOS)
+def test_role_valid_sets_are_the_backdoor_sets(name):
+    edges = [(s, d) for s, d, _ in role.edges(name)]
+    back = [(s, d) for s, d in edges if s != "A"]                  # bỏ cạnh đi ra từ A: chỉ còn đường cửa sau
+    ok = [k for k, adj in role.analyses(name).items()
+          if not set(adj) & role.descendants(edges, "A") and _separated(back, "A", "Y", adj)]
+    assert ok == role.valid_sets(name)
+
+
+def test_role_sets_and_truth_columns():
+    assert role.SCENARIOS[1:5] == NEW_ROLES and all(role.truth(s) == 2 for s in role.SCENARIOS)
+    assert sum(len(role.analyses(s)) for s in role.SCENARIOS) == 45
+    assert sum(len(role.learner_sets(s)) for s in role.SCENARIOS) == 27
+    assert role.analyses("multiple_confounder")["3-2"] == ["C1", "C2", "C3", "C6", "C7"] and len(role.OMIT_SETS) == 11
+    assert {(s, k) for s in role.SCENARIOS for k in role.analyses(s) if role.has_all_causes(s, k)} == {
+        ("confounder", "C1"), ("omitted_confounder", "C1+C2"), ("multiple_confounder", "5-5"), ("correlated_confounder", "C1+C2"),
+        ("opposite_confounder", "C1+C2"), ("instrument", "C1+Z"), ("precision", "C1+P"), ("mediator", "C1"), ("collider", "C1")}
+    df = role.generate("all", 100_000, 0)
+    assert role.design(df, "all", "oracle").shape[1] == 1 + 6       # C1, C2, Z, P, V1, V2
+    assert (df.Y - df.mu0)[df.A == 0].mean() == pytest.approx(0, abs=0.02)
+    assert (df.Y - df.mu0)[df.A == 1].mean() == pytest.approx(2, abs=0.02)
+
+
+def test_role_correlated_confounders():
+    df = role.generate(role.key("correlated_confounder", rho=0.9), 100_000, 0)
+    assert df.C2.std() == pytest.approx(1, abs=0.01) and df.C1.corr(df.C2) == pytest.approx(0.9, abs=0.01)
+
+
+def test_role_sweep_points_parse_back():
+    for name, (_, pts) in role.SWEEPS.items():
+        for _, ov in pts:
+            assert role.params(role.key(name, **ov)) == pytest.approx({**role.params(name), **ov}, nan_ok=True)
+    weak = role.params(role.key("multiple_confounder", **role.SWEEPS["multiple_confounder"][1][3][1]))
+    assert weak["g_c10"] == pytest.approx(0.45 * weak["g_c1"]) and weak["b_c10"] == pytest.approx(0.45 * weak["b_c1"])
+
+
+def test_role_bias_follows_the_product_formula():
+    """B(s) = (tổng g_j b_j các biến bị bỏ) * E[e(1-e)] / (ē(1-ē)) khi không hiệu chỉnh gì; ē = 1/2 vì g0 = 0."""
+    for name, gb in (("confounder", 1.0), ("multiple_confounder", 5 * 0.45 + 5 * 0.0045), ("opposite_confounder", 0.0)):
+        df = role.generate(name, 400_000, 1)
+        naive = df.Y[df.A == 1].mean() - df.Y[df.A == 0].mean() - 2
+        assert naive == pytest.approx(gb * (df.e * (1 - df.e)).mean() / 0.25, abs=0.015)
+
+
 def test_role_matches_old_code():
     d = OLD / "role_scenario"
     if not (d / "simulation.py").exists():
         pytest.skip("không còn role_scenario cũ")
     sys.path.insert(0, str(d))
     old = __import__("simulation")
-    for name in role.SCENARIOS:
-        assert role.params(name) == {**old.BASE_PARAMS, **old.SCENARIOS[name]["params"]}
+    assert [s for s in role.SCENARIOS if s not in NEW_ROLES] == list(old.SCENARIOS)
+    for name in old.SCENARIOS:
+        assert {k: role.params(name)[k] for k in old.BASE_PARAMS} == {**old.BASE_PARAMS, **old.SCENARIOS[name]["params"]}
         assert role.observed(name) == old.SCENARIOS[name]["observed"]
         assert {k: v["adjust"] for k, v in old.SCENARIOS[name]["strategies"].items()} == role.analyses(name)
         new = role.generate(name, 300, 11)
         ref = old.RoleSimulation(name).generate(300, seed=11)
         pd.testing.assert_frame_equal(new[ref.columns], ref)
-    assert {k: v for k, v in old.SWEEPS.items()} == role.SWEEPS
+    assert {k: role.SWEEPS[k] for k in old.SWEEPS} == old.SWEEPS
 
 
 def test_distribution_matches_old_code():

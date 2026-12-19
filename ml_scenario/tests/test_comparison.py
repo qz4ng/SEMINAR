@@ -6,6 +6,7 @@ import pytest
 from ml_scenario import config, learners, metrics, runner, selection
 from ml_scenario.learners import tuning
 from ml_scenario.simulate import comparison as sim
+from ml_scenario.simulate import role
 
 BIG = {s: sim.generate(s, 200_000, 1) for s in sim.SCENARIOS}
 
@@ -90,6 +91,41 @@ def test_one_rep_contract():
     o = d[d.learner.eq("oracle")].iloc[0]
     assert o.rmse_e == 0 and o.rmse_mu == pytest.approx(0, abs=1e-12) and 0 < o.r2_y < 1
     assert np.isfinite(d[d.learner.eq("glm") & d.estimator.eq("ra")].se).all()     # glm giữ SE riêng
+
+
+@pytest.mark.parametrize("scenario, learner, expected", [
+    ("S2", "glm", {"ra": 1.295728, "iptw": 1.293544, "aipw": 1.300160, "tmle": 1.300163, "dml_plr": 1.291622}),
+    ("S6", "glm", {"ra": 1.554365, "iptw": 1.541379, "aipw": 1.557739, "tmle": 1.557744, "dml_plr": 1.548302}),
+    ("S6", "lasso", {"ra": 1.575926, "iptw": 1.657307, "aipw": 1.573583, "tmle": 1.573744, "dml_plr": 1.561857})])
+def test_one_rep_keeps_numbers_of_finished_runs(scenario, learner, expected):
+    """Số của code trước khi thêm tập hiệu chỉnh: đổi thì các đợt đã chạy của SO_SANH_* không ghép được với đợt mới."""
+    d = pd.DataFrame(runner.one_rep(sim, scenario, 300, 0, [learner], list(expected))[0])
+    assert dict(zip(d.estimator, d.est)) == pytest.approx(expected, abs=2e-4) and "analysis" not in d
+
+
+def test_one_rep_with_adjustment_sets_shares_the_sample():
+    args = ("instrument", 400, 0)
+    c1, c1z, orc = (pd.DataFrame(runner.one_rep(role, *args, [l], ["ra", "iptw", "aipw"], analysis=k, clip=c)[0])
+                    for l, k, c in (("glm", "C1", 0), ("glm", "C1+Z", 0), ("oracle", "oracle", 0.01)))
+    assert c1.analysis.eq("C1").all() and c1.truth.eq(2).all() and c1.treated_rate.equals(c1z.treated_rate)
+    assert c1.ess_ratio[0] > c1z.ess_ratio[0] and c1z.clipped.eq(0).all() and np.isfinite(c1z.se).all()
+    assert orc.est[0] == pytest.approx(2) and orc.clipped[0] > 0 and orc.e_min[0] == 0.01
+    clipped = pd.DataFrame(runner.one_rep(role, *args, ["glm"], ["ra", "iptw"], analysis="C1+Z", clip=0.1)[0])
+    assert clipped.clipped.gt(0).all() and clipped.est[0] == c1z.est[0] and clipped.se[0] == c1z.se[0]    # RA không dùng ê
+
+
+def test_run_jobs_keeps_tags_and_sets_apart(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(runner, "INPUT", tmp_path / "none")
+    jobs = [("confounder", "none", ["glm"], ["naive"]), ("confounder", "C1", ["glm"], ["naive", "aipw"]),
+            ("multiple_confounder", "3-5", ["glm"], ["aipw"]), ("confounder", "oracle", ["oracle"], ["aipw"])]
+    a = runner.run_jobs(role, jobs, 100, 3, batch=2, n_jobs=1, tag="a_")
+    b = runner.run_jobs(role, jobs[:2], 100, 3, batch=2, n_jobs=1, tag="b_")
+    assert len(a) == 3 * 5 and len(b) == 3 * 3 and len(list((tmp_path / "role" / "raw").iterdir())) == 4
+    monkeypatch.setattr(runner, "one_rep", None)                        # từ đây tính lại là lỗi
+    pd.testing.assert_frame_equal(runner.run_jobs(role, jobs, 100, 3, batch=2, n_jobs=1, tag="a_"), a)
+    with pytest.raises(TypeError):                                      # thêm một tập thì đợt cũ không đủ
+        runner.run_jobs(role, [*jobs, ("confounder", "C1", ["glm"], ["ols"])], 100, 3, batch=2, n_jobs=1, tag="a_")
 
 
 def test_one_rep_clips_extreme_ps(monkeypatch):
@@ -201,6 +237,18 @@ def test_versus_finds_the_better_estimator_and_skips_failed_ones():
     assert v.learner.eq("gbm").all() and list(zip(v.a, v.b, v.better)) == [
         ("aipw", "tmle", ""), ("aipw", "dml_plr", "aipw"), ("tmle", "dml_plr", "tmle")]
     assert v.distance[0] < 0.05 < 0.15 < v.distance[1]
+
+
+def test_set_effect_is_paired_by_sample():
+    rng = np.random.default_rng(0)
+    z = 5 * rng.normal(size=50)                                         # dao động giữa các mẫu lớn hơn nhiều so với tác động của tập biến
+    raw = pd.concat([pd.DataFrame({"scenario": "s", "n": 100, "learner": "glm", "estimator": "aipw", "rep": range(50), "analysis": k,
+                                   "est": z + shift + 0.01 * rng.normal(size=50), "status": "ok"})
+                     for k, shift in (("a", 0.0), ("b", 0.1), ("c", 0.0))], ignore_index=True)
+    raw.loc[raw.analysis.eq("b") & raw.rep.eq(3), ["est", "status"]] = [np.nan, "x"]
+    t = selection.set_effect(raw, "a").set_index("analysis")
+    assert t.reps.to_dict() == {"b": 49, "c": 50} and t.delta["b"] == pytest.approx(0.1, abs=0.01)
+    assert t.clear["b"] and abs(t.delta["c"]) < 0.01 and t.band["c"] == pytest.approx(2 * 0.0141 / 50 ** 0.5, rel=0.4)
 
 
 def test_shift_reports_only_changes_beyond_monte_carlo_error():

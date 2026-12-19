@@ -42,10 +42,11 @@ def estimate_all(a, y, X, nu: dict, methods, b: dict | None = None) -> list:
     Chạy các estimator trên một rep. b là kết quả balance.apply (None = không cân bằng lại):
     e thay bằng b["e"], trọng số b["w"], và chỉ giữ các dòng b["keep"] (trim).
     Hiệu chỉnh SE theo nuisance tham số chỉ đúng khi nuisance fit trên đúng mẫu và e không bị sửa,
-    nên mọi method cân bằng khác "none" dùng SE plug-in (RA: NaN).
+    nên mọi method cân bằng khác "none" dùng SE plug-in. RA không dùng e nên chỉ mất SE (NaN) khi có dòng bị bỏ (trim).
     Trả list dict {estimator, est, se, status, estimand}.
     """
     nu, w = dict(nu), None
+    ra_parametric = nu.get("parametric") and (b is None or b["keep"] is None)
     if b is not None:
         nu["e"], w = b["e"], b["w"]
         if b["method"] != "none":
@@ -62,7 +63,7 @@ def estimate_all(a, y, X, nu: dict, methods, b: dict | None = None) -> list:
             if small:
                 raise FitFailure("treatment_group_too_small")
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                est, se = ESTIMATORS[m](a, y, X, nu, w)
+                est, se = ESTIMATORS[m](a, y, X, {**nu, "parametric": ra_parametric} if m == "ra" else nu, w)
             if not np.isfinite(est) or np.isinf(se) or se < 0:
                 raise FitFailure("nonfinite_estimate_or_se")
             status = "ok"

@@ -13,8 +13,8 @@ ml_scenario/
 ├── balance/           # chẩn đoán balance/overlap; trim, clip, winsorize trọng số
 ├── estimator/         # naive, OLS, RA, IPTW, AIPW, OW, matching, TMLE, DML-PLR, Causal Forest, BCF
 ├── metrics.py         # đích ước lượng đúng cho từng dòng và bảng tóm tắt Monte Carlo
-├── runner.py          # vòng Monte Carlo learner x estimator: ghi từng đợt, dừng trước giới hạn giờ, chạy tiếp được
-├── selection.py       # chọn ứng viên theo quy tắc của SO_SANH_Y_TUONG.md và viết nhận xét ngắn từ số liệu
+├── runner.py          # vòng Monte Carlo (kịch bản, tập hiệu chỉnh) x learner x estimator: ghi từng đợt, dừng trước giới hạn giờ, chạy tiếp được
+├── selection.py       # chọn ứng viên theo quy tắc của SO_SANH_Y_TUONG.md, so hai tập hiệu chỉnh theo cặp, viết nhận xét ngắn từ số liệu
 ├── explore.py         # phân tích ngoài Monte Carlo: một mẫu, mẫu rất lớn (giới hạn khi n → ∞)
 ├── plots.py           # mọi hình của notebook, chung một style
 ├── notebook/          # nơi chạy
@@ -22,7 +22,8 @@ ml_scenario/
 │   ├── L0_Y_TUONG.md         # thiết kế của L0
 │   ├── SO_SANH_S1_S3.ipynb   # so sánh 6 phương pháp x 6 learner, vòng 1 (S1 đến S3); gọi simulate/comparison.py, runner, selection
 │   ├── SO_SANH_S2_S3_S6.ipynb # vòng 2, đợt 1 (S2, S3, S6 với n = 2000); đọc lại số liệu vòng 1 ở results/comparison/summary_S1_S3.csv
-│   └── SO_SANH_Y_TUONG.md    # thiết kế của loạt so sánh S1 đến S8
+│   ├── SO_SANH_Y_TUONG.md    # thiết kế của loạt so sánh S1 đến S8
+│   └── role_scenario/        # vai trò của biến: roles_test.ipynb (13 kịch bản, 45 tập hiệu chỉnh), thiết kế ở ROLE_Y_TUONG.md
 ├── data/              # do simulate ghi khi chạy: <nhóm>/<kịch bản>/n<n>.parquet (không đưa lên git)
 ├── results/           # do notebook ghi khi chạy: <nhóm>/raw, params, summary, figures, metadata
 └── tests/             # pytest cho từng module
@@ -80,6 +81,7 @@ flowchart TD
   - Các notebook cùng nhóm dùng chung raw nếu có cùng kịch bản.
 - **Lỗi fit:** các trường hợp như tách hoàn toàn hay một nhóm quá nhỏ sau trim không làm notebook dừng. Lỗi được ghi vào cột `status` và tính vào tỉ lệ lỗi.
 - **Notebook so sánh (`runner.run`):** raw được ghi theo từng đợt 12 rep cho mọi kịch bản, và vòng chạy tự dừng trước giới hạn 12 giờ của Kaggle. Muốn chạy tiếp thì gắn output của lần trước làm Input rồi chạy lại. Đổi code learner hoặc estimator thì phải xóa `results/comparison/raw/`, vì đợt đã có không được tính lại. Đổi `sl_base` mà giữ nguyên `n` cũng vậy.
+- **Nhóm `role` (`runner.run_jobs`):** mỗi kịch bản có nhiều tập hiệu chỉnh, nên danh sách chạy là các bộ (kịch bản, tập, learners, estimators) và raw có thêm cột `analysis`. Mọi tập của một kịch bản dùng chung các mẫu. Các phần chạy cùng `n` phân biệt bằng `tag` ở đầu tên file. Đổi `clip` (ngưỡng chặn $\hat e$, 0 là không chặn) hoặc `tune_once` thì phải đổi `tag` hoặc xóa raw.
 - **Kaggle:** thư mục code chỉ đọc, nên `data/` và `results/` được ghi ra `/kaggle/working`. Các rep được chia đều cho các GPU.
 
 ## 5. Bốn estimator thêm vào
@@ -106,3 +108,6 @@ Vì các điểm này, kết quả của `lasso`, `rf`, `mlp`, `sl` không so tr
 | `sl` (PS) | tầng cuối logistic (phạt L2, có hệ số chặn) trên xác suất | $\operatorname{logit}\hat e=\sum_j w_j\operatorname{logit}\hat p_j$, $w_j\ge0$, không phạt, không hệ số chặn, không ép $\sum_j w_j=1$; $\hat p_j$ chặn vào $[0.001, 0.999]$ (`learners/nnlogit.py`) |
 | `sl` (tune) | tune lại `rf`, `gbm` dù vừa tune xong trên cùng dữ liệu | lấy lại siêu tham số đã tune, kết quả không đổi (`_TUNED` trong `learners/tuning.py`) |
 | `sl` | `make("sl")` không tune vẫn chạy | `make("sl")` báo lỗi nếu thiếu siêu tham số đã tune |
+| mọi learner có tune | tune lại trong từng fold | mặc định như cũ; `tune_once=True` thì tune một lần trên cả mẫu rồi giữ siêu tham số đó ở mọi fold (nhóm `role` dùng cách này) |
+
+Nhóm `role` cũng khác `scenario_v2`: thêm $C_3,\dots,C_{10}$, tương quan `rho`, cột `mu0` và bốn kịch bản confounder. Dữ liệu của chín kịch bản cũ không đổi.

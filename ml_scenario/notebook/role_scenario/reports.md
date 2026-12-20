@@ -44,7 +44,7 @@ $$
 \begin{aligned}
 &C_1,C_3,\dots,C_{10},Z,P,U,V_1,V_2,\epsilon_2\overset{\text{iid}}{\sim}N(0,1),\qquad C_2=\rho C_1+\sqrt{1-\rho^2}\,\epsilon_2\\
 &W=C_1+w_{noise}\,\varepsilon_W,\qquad K_0=k_{0,v_1}V_1+k_{0,v_2}V_2+\varepsilon_{K_0}\\
-&\operatorname{logit}e=\textstyle\sum_j g_{c_j}C_j+g_zZ+g_uU+g_{v_1}V_1,\qquad A\sim\operatorname{Bernoulli}(e)\\
+&\text{logit}e=\textstyle\sum_j g_{c_j}C_j+g_zZ+g_uU+g_{v_1}V_1,\qquad A\sim\text{Bernoulli}(e)\\
 &M=a_mA+\varepsilon_M\\
 &Y=\tau_dA+\textstyle\sum_j b_{c_j}C_j+b_pP+b_uU+b_{v_2}V_2+b_mM+\varepsilon_Y\\
 &K=k_aA+k_yY+\varepsilon_K
@@ -352,7 +352,7 @@ $$
 \begin{aligned}
 &C_1, C_2, \varepsilon \overset{\text{iid}}{\sim}N(0,1)\\
 &\text{logit}e=\gamma_0 + C_1 + 0.1C_2 + \varepsilon\\
-&A\sim\operatorname{Bernoulli}(e)\\
+&A\sim\text{Bernoulli}(e)\\
 &Y=\tau_dA + C_1 + 0.1C_2 + \varepsilon_Y, \quad \tau_d = 2\\
 \end{aligned}
 $$
@@ -375,7 +375,7 @@ $$
 \begin{aligned}
 &C_1, \cdots, C_{10}, \varepsilon \overset{\text{iid}}{\sim}N(0,1)\\
 &\text{logit}e=\gamma_0 + \textstyle\sum_{j=1}^5 0.45 C_j + \textstyle\sum_{i=6}^{10}0.045C_i + \varepsilon\\
-&A\sim\operatorname{Bernoulli}(e)\\
+&A\sim\text{Bernoulli}(e)\\
 &Y=\tau_dA + \textstyle\sum_{j=1}^5 C_j + \textstyle\sum_{i=6}^{10}0.1 C_i + \varepsilon_Y, \quad \tau_d = 2\\
 \end{aligned}
 $$
@@ -398,7 +398,7 @@ $$
 \begin{aligned}
 &C_1,C_2, \epsilon_2\overset{\text{iid}}{\sim}N(0,1),\qquad C_2=\rho C_1+\sqrt{1-\rho^2}\,,\quad\rho=0.6\\
 &\text{logit}e= \gamma_0 + 0.7C_1 + 0.7C_2\\
-&A\sim\operatorname{Bernoulli}(e)\\
+&A\sim\text{Bernoulli}(e)\\
 &Y=\tau_dA+0.7C_1 + 0.7C_2+\varepsilon_Y, \quad \tau=2\\
 \end{aligned}
 $$
@@ -421,7 +421,7 @@ $$
 \begin{aligned}
 &C_1,C_2, \epsilon_2\overset{\text{iid}}{\sim}N(0,1)\\
 &\text{logit}e= \gamma_0 + 0.7C_1 + 0.7C_2\\
-&A\sim\operatorname{Bernoulli}(e)\\
+&A\sim\text{Bernoulli}(e)\\
 &Y=\tau_dA+0.7C_1 - 0.7C_2+\varepsilon_Y, \quad \tau=2\\
 \end{aligned}
 $$

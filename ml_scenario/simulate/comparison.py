@@ -33,6 +33,8 @@ SCENARIOS = {
     "S5": dict(DEFAULT, shape="v", sigma=2.0, label="phi tuyến + nhiễu lớn"),
     "S6": dict(DEFAULT, shape="v", kappa=1.0, label="phi tuyến + overlap kém"),
     "S7": dict(DEFAULT, shape="v", delta=1.0, label="phi tuyến + hiệu ứng không đồng nhất"),
+    "S4b": dict(DEFAULT, shape="v", p=12, label="phi tuyến + 8 biến thừa"),          # S4 quá khó: lùi về giữa S2 và S4
+    "S8": dict(DEFAULT, shape="v", p=12, kappa=1.0, label="phi tuyến + 8 biến thừa + overlap kém"),
 }
 
 

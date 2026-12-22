@@ -43,8 +43,9 @@ def test_s6_is_s2_with_poor_overlap():
 
 
 @pytest.mark.parametrize("s, base, changed", [("S4", "S2", {"p": 20}), ("S4L", "S1", {"p": 100}), ("S5", "S2", {"sigma": 2.0}),
-                                              ("S6", "S2", {"kappa": 1.0}), ("S7", "S2", {"delta": 1.0})])
-def test_round_two_changes_one_thing(s, base, changed):
+                                              ("S6", "S2", {"kappa": 1.0}), ("S7", "S2", {"delta": 1.0}),
+                                              ("S4b", "S2", {"p": 12}), ("S8", "S2", {"p": 12, "kappa": 1.0})])
+def test_scenario_changes_only_its_difficulties(s, base, changed):
     assert {k: v for k, v in sim.SCENARIOS[s].items() if k != "label" and v != sim.SCENARIOS[base][k]} == changed
     assert sim.design(sim.generate(s, 50, 0), s).shape == (50, 1 + sim.SCENARIOS[s]["p"])
 

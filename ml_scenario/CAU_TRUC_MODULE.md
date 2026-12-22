@@ -23,11 +23,12 @@ ml_scenario/
 │   ├── SO_SANH_S1_S3.ipynb   # so sánh 6 phương pháp x 6 learner, vòng 1 (S1 đến S3); gọi simulate/comparison.py, runner, selection
 │   ├── SO_SANH_S2_S3_S6.ipynb # vòng 2, đợt 1 (S2, S3, S6 với n = 2000); đọc lại số liệu vòng 1 ở results/comparison/summary_S1_S3.csv
 │   ├── SO_SANH_S4_S5_S7.ipynb # vòng 2, đợt 2 (S4, S5, S7, S4L); đọc lại raw của vòng 1 và đợt 1 ở results/comparison/raw/
+│   ├── SO_SANH_S4b_S8.ipynb  # S4b (S4 với p = 12) và vòng 3 (S8), chung một phiên; đọc lại raw của vòng 1, đợt 1 và đợt 2
 │   ├── SO_SANH_Y_TUONG.md    # thiết kế của loạt so sánh S1 đến S8
 │   └── role_scenario/        # vai trò của biến: roles_test.ipynb (13 kịch bản, 45 tập hiệu chỉnh), thiết kế ở ROLE_Y_TUONG.md
 ├── data/              # do simulate ghi khi chạy: <nhóm>/<kịch bản>/n<n>.parquet (không đưa lên git)
 ├── results/           # do notebook ghi khi chạy: <nhóm>/raw, params, summary, figures, metadata
-│   └── comparison/raw/       # raw của vòng 1 (n1000_rep*) và đợt 1 (n2000_rep*); notebook đợt 2 đọc lại nên phải push cùng code
+│   └── comparison/raw/       # raw của vòng 1 (n1000_rep*), đợt 1 (n2000_rep*), đợt 2 (S4S5S7_*); các notebook sau đọc lại nên phải push cùng code
 └── tests/             # pytest cho từng module
 ```
 
@@ -82,7 +83,7 @@ flowchart TD
   - Phiên chạy bị ngắt thì chỉ cần chạy lại notebook; các phần đã xong sẽ được bỏ qua.
   - Các notebook cùng nhóm dùng chung raw nếu có cùng kịch bản.
 - **Lỗi fit:** các trường hợp như tách hoàn toàn hay một nhóm quá nhỏ sau trim không làm notebook dừng. Lỗi được ghi vào cột `status` và tính vào tỉ lệ lỗi.
-- **Notebook so sánh (`runner.run`):** raw được ghi theo từng đợt 12 rep cho mọi kịch bản, và vòng chạy tự dừng trước giới hạn 12 giờ của Kaggle. Muốn chạy tiếp thì gắn output của lần trước làm Input rồi chạy lại. Đổi code learner hoặc estimator thì phải xóa raw của chính notebook đó, vì đợt đã có không được tính lại. Đổi `sl_base` mà giữ nguyên `n` cũng vậy. Notebook đợt 2 ghi raw với `tag="S4S5S7_"` để không trùng tên file `n2000_rep*` của đợt 1.
+- **Notebook so sánh (`runner.run`):** raw được ghi theo từng đợt 12 rep cho mọi kịch bản, và vòng chạy tự dừng trước giới hạn 12 giờ của Kaggle. Muốn chạy tiếp thì gắn output của lần trước làm Input rồi chạy lại. Đổi code learner hoặc estimator thì phải xóa raw của chính notebook đó, vì đợt đã có không được tính lại. Đổi `sl_base` mà giữ nguyên `n` cũng vậy. Notebook đợt 2 ghi raw với `tag="S4S5S7_"`, notebook S4b và S8 với `tag="S4bS8_"`, để không trùng tên file `n2000_rep*` của đợt 1.
 - **Nhóm `role` (`runner.run_jobs`):** mỗi kịch bản có nhiều tập hiệu chỉnh, nên danh sách chạy là các bộ (kịch bản, tập, learners, estimators) và raw có thêm cột `analysis`. Mọi tập của một kịch bản dùng chung các mẫu. Các phần chạy cùng `n` phân biệt bằng `tag` ở đầu tên file. Đổi `clip` (ngưỡng chặn $\hat e$, 0 là không chặn) hoặc `tune_once` thì phải đổi `tag` hoặc xóa raw.
 - **Kaggle:** thư mục code chỉ đọc, nên `data/` và `results/` được ghi ra `/kaggle/working`. Các rep được chia đều cho các GPU.
 

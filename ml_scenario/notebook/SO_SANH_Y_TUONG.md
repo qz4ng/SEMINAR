@@ -10,6 +10,7 @@
 | [SO_SANH_S1_S3.ipynb](SO_SANH_S1_S3.ipynb) | vòng 1: S1, S2, S3 với $n=1000$ |
 | [SO_SANH_S2_S3_S6.ipynb](SO_SANH_S2_S3_S6.ipynb) | vòng 2, đợt 1: S2, S3, S6 với $n=2000$ |
 | [SO_SANH_S4_S5_S7.ipynb](SO_SANH_S4_S5_S7.ipynb) | vòng 2, đợt 2: S4, S5, S7, S4L với $n=2000$; đọc lại raw của hai lần chạy trước |
+| [SO_SANH_S4b_S8.ipynb](SO_SANH_S4b_S8.ipynb) | S4b (S4 lùi về $p=12$) và vòng 3 (S8), chung một phiên; đọc lại raw của ba lần chạy trước. Mục 9 gom cặp tốt nhất của mọi kịch bản |
 
 Dữ liệu đi từ dễ đến khó: tuyến tính → phi tuyến → tương tác → thêm từng khó khăn → gộp hai khó khăn nặng nhất. Ở mọi kịch bản, ATE thật bằng **1**.
 
@@ -139,7 +140,7 @@ $V$ là cận phương sai khi không giả định gì về dạng hàm. Đây 
 | Vòng 1 | 1000 | 144 (dừng vì hết giờ chạy) |
 | Vòng 2, đợt 1 | 2000 | 200 |
 | Vòng 2, đợt 2 | 2000 | 150 (để cả bốn kịch bản xong trong một phiên Kaggle) |
-| Vòng 3 | 2000 | 200 |
+| S4b và vòng 3 (S8) | 2000 | 150 (để cả hai kịch bản xong trong một phiên Kaggle) |
 
 ### 4.1 Vòng 1: tăng dần độ phức tạp của dạng hàm
 
@@ -182,6 +183,7 @@ Mỗi kịch bản chỉ đổi **một** thứ so với gốc của nó, nên s
 | 2 | **S4L** | S1 | nhiều biến thừa, dữ liệu tuyến tính | $p=100$ | 96 biến không liên quan gì đến $A$ và $Y$ |
 | 2 | **S5** | S2 | nhiễu lớn | $\sigma=2$ | $R^2$ giảm từ 0.57 xuống 0.25 |
 | 2 | **S7** | S2 | hiệu ứng không đồng nhất | $\delta=1$ | $\tau(X)$ trải từ 0 đến 2, trung bình vẫn là 1 |
+| 3 | **S4b** | S2 | nhiều biến thừa, mức nhẹ hơn | $p=12$ | 8 biến không liên quan gì đến $A$ và $Y$; S4 lùi về mức này theo mục 4.4 |
 
 - **S4L:** so `lasso` với `glm` ngay trong kịch bản này, lấy `oracle` làm mốc. Không cần chạy lại S1 với $n=2000$, vì biến thừa không làm đổi $e,\mu_0,\mu_1$ thật. Riêng BCF vẫn nhận cả 100 biến nên hàng `oracle` của BCF không phải là mốc này.
 - **S7:** khoảng của BCF tính cho trung bình $\tau(X_i)$ trên đúng mẫu đang có, không phải cho tổng thể. Vì vậy ở S7 báo cáo thêm độ bao phủ của $\frac1n\sum_i\tau(X_i)$ cho mọi phương pháp.
@@ -199,6 +201,29 @@ $$
 - Mỗi phương pháp được chia cho chính nó ở S2 trước khi lấy trung bình. Nếu lấy trung bình RMSE rồi mới chia thì IPTW, có RMSE gấp khoảng ba lần các phương pháp tốt nhất, sẽ quyết định gần hết kết quả.
 
 Mỗi khó khăn dùng mức cuối cùng của nó ở vòng 2 (mục 4.4).
+
+**Sau đợt 2.** Hai khó khăn có mức hại lớn nhất là nhiều biến thừa (S4, 1.33) và overlap kém (S6, 1.11), nên
+
+$$
+\textbf{S8}=\text{S2}+(p=12)+(\kappa=1),
+$$
+
+tức S2 cộng 8 biến thừa và overlap kém. S4 với $p=20$ không có phương pháp nào đạt, nên lùi về $p=12$ (S4b) và chạy S4b chung một phiên với S8. Sai số chuẩn tham chiếu của S8 bằng của S6, vì biến thừa không làm đổi $V$ (mục 3.4).
+
+Hai khó khăn gộp lại có hại hơn từng khó khăn cộng lại không: với mỗi cặp $c$, gọi $r_s(c)=\mathrm{RMSE}^{\text{net}}(c,s)/\mathrm{RMSE}^{\text{net}}(c,\text{S2})$, rồi tính
+
+$$
+\text{cộng hưởng}(c)=\frac{r_{\text{S8}}(c)}{r_{\text{S4b}}(c)\,r_{\text{S6}}(c)}
+$$
+
+Bằng 1 khi hai khó khăn tác động độc lập, trên 1 khi chúng cộng hưởng. Mỗi RMSE có sai số tương đối khoảng $1/\sqrt{2R}$, nên chỉ coi là khác 1 khi lệch quá $2\sqrt{\sum_s 1/(2R_s)}$, lấy tổng qua S2, S4b, S6, S8. Chỉ xét các cặp có $\lvert b^{\text{net}}\rvert/\mathrm{SD}\le1$ ở S2: ở các cặp còn lại RMSE chủ yếu là độ chệch, nên tỷ số không đo được thiệt hại.
+
+**Dừng sau S4b và S8.** Cả S4b và S8 đều không có phương pháp nào đạt. Theo mục 4.4 thì S4 phải lùi tiếp về $p=8$ và chạy lại S8, nhưng nhóm dừng ở đây, vì:
+
+- S2 đã sát ngưỡng: AIPW, TMLE + `gbm` ở S2 chỉ trượt vì bao phủ 0.915, dưới ngưỡng 0.919. Thêm bất kỳ khó khăn nào cũng dễ đẩy các cặp này qua ngưỡng.
+- Ở S6 chỉ có AIPW, TMLE + `gbm` đạt, và đây cũng là các cặp bị biến thừa làm hại nhiều ở S4b (chệch 0.78 SD). Lùi về $p=8$ có thể vẫn chưa đủ.
+
+Vì vậy S4 dừng ở $p=12$, S8 dừng ở $p=12,\ \kappa=1$, dù cả hai vẫn quá khó theo mục 4.4.
 
 ### 4.4 Khi nào tăng hoặc giảm độ khó
 
@@ -299,12 +324,15 @@ Trong thực tế không biết dữ liệu thuộc S mấy, nên phải nhận 
 
 | Trường hợp | Dấu hiệu đo trên dữ liệu | Kịch bản | Cặp nên dùng |
 |---|---|---|---|
-| Quan hệ gần tuyến tính | sai số CV của `glm` không kém `sl` | S1 | |
-| Quan hệ cong hoặc đổi chiều | sai số CV của `sl` thấp hơn `glm` rõ rệt | S2, S3 | |
-| Nhiều biến so với cỡ mẫu | $p/n$ lớn | S4, S4L | |
-| Kết quả khó dự đoán | $R^2$ ngoài mẫu của $\hat\mu$ thấp | S5 | |
-| Hai nhóm ít giống nhau | $\hat e$ gần 0 hoặc 1, cỡ mẫu hiệu dụng của trọng số thấp | S6 | |
-| Hiệu ứng khác nhau giữa các nhóm người | kiến thức chuyên môn; độ lệch chuẩn của $\hat\mu_1(X)-\hat\mu_0(X)$ giữa các cá thể (ghi từ đợt 2) | S7 | |
+| Quan hệ gần tuyến tính | sai số CV của `glm` không kém `sl` | S1 | phương pháp nào cũng được, đi với `glm`: cả 6 đạt, RMSE chênh nhau 1% |
+| Quan hệ cong hoặc đổi chiều | sai số CV của `sl` thấp hơn `glm` rõ rệt | S2, S3 | S2: BCF + `glm` (2/6 phương pháp đạt). S3: BCF + `glm` có RMSE nhỏ nhất nhưng không cặp nào đạt |
+| Nhiều biến so với cỡ mẫu | $p/n$ lớn | S4, S4b, S4L | dữ liệu phi tuyến (S4, S4b): BCF + `glm` có RMSE nhỏ nhất nhưng không cặp nào đạt. Dữ liệu tuyến tính (S4L): RA + `glm` (5/6 đạt; `glm` tốt hơn `lasso` rõ rệt ở 4/6 phương pháp) |
+| Kết quả khó dự đoán | $R^2$ ngoài mẫu của $\hat\mu$ thấp | S5 | BCF + `glm`, hòa với AIPW, TMLE, DML-PLR + `gbm` (4/6 đạt) |
+| Hai nhóm ít giống nhau | $\hat e$ gần 0 hoặc 1, cỡ mẫu hiệu dụng của trọng số thấp | S6 | TMLE + `gbm` (2/6 đạt, cùng AIPW + `gbm`) |
+| Hiệu ứng khác nhau giữa các nhóm người | kiến thức chuyên môn; độ lệch chuẩn của $\hat\mu_1(X)-\hat\mu_0(X)$ giữa các cá thể (ghi từ đợt 2) | S7 | BCF + `glm` (4/6 đạt) |
+| Nhiều biến và hai nhóm ít giống nhau | cả hai dấu hiệu trên | S8 | BCF + `glm`, hòa với DML-PLR + `sl`; không cặp nào đạt |
+
+Cột cuối lấy từ mục 9 của `SO_SANH_S4b_S8.ipynb`, mọi kịch bản chấm cùng một quy tắc (mục 6). Trong các dấu hiệu, chỉ $R^2$ và ESS/n tách được kịch bản của chúng: $R^2$ của `sl` là 0.19 ở S5 so với 0.51 ở S2, ESS/n của `sl` là 0.75 ở S6 so với 0.94 ở S2. Độ lệch chuẩn của $\hat\mu_1-\hat\mu_0$ (`sl`) là 0.70 ở S7 nhưng cũng là 0.42 và 0.53 ở S4 và S5, nơi hiệu ứng như nhau ở mọi người, nên chưa dùng được để nhận ra S7 (notebook đợt 2, mục 8).
 
 ### 7.2 Khi không nhận ra được
 
@@ -315,4 +343,6 @@ $$
 c^\ast=\arg\min_c\ \max_s\ \text{thua kém}(c,s)
 $$
 
-Giá trị 1 nghĩa là tốt nhất ở kịch bản đó; 1.3 nghĩa là RMSE cao hơn cặp tốt nhất 30%. Từ vòng 2, tính trên 24 cặp (6 phương pháp × `glm`, `lasso`, `gbm`, `sl`) qua S1 đến S7. S1 lấy từ vòng 1 ($n=1000$, khi đó `sl` còn gộp `rf`). S4L không tính vì không chạy `gbm` và `sl`.
+Giá trị 1 nghĩa là tốt nhất ở kịch bản đó; 1.3 nghĩa là RMSE cao hơn cặp tốt nhất 30%. Từ vòng 2, tính trên 24 cặp (6 phương pháp × `glm`, `lasso`, `gbm`, `sl`) qua S1 đến S8, gồm cả S4 và S4b. S1 lấy từ vòng 1 ($n=1000$, khi đó `sl` còn gộp `rf`). S4L không tính vì không chạy `gbm` và `sl`.
+
+Kết quả (mục 8 của `SO_SANH_S4b_S8.ipynb`): $c^\ast$ là BCF + `glm`. Ở kịch bản xấu nhất của nó (S6), RMSE gấp 1.04 lần cặp tốt nhất. Cặp kế tiếp là BCF + `lasso` (1.10).

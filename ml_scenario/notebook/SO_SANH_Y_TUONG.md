@@ -84,7 +84,7 @@ Từ bốn biến đầu tạo ra bốn **thành phần** $T_1,\dots,T_4$ (mục
 
 $$
 \begin{aligned}
-\operatorname{logit}e(X)&=\kappa\,(T_1+T_2+T_3+T_4), & A\mid X&\sim\operatorname{Bernoulli}(e(X))\\
+\mathrm{logit}\,e(X)&=\kappa\,(T_1+T_2+T_3+T_4), & A\mid X&\sim\mathrm{Bernoulli}(e(X))\\
 \mu_0(X)&=T_1+T_2+T_3+T_4\\
 \tau(X)&=1+\delta\,T_1\\
 Y&=\mu_0(X)+\tau(X)\,A+\varepsilon, & \varepsilon&\sim\mathcal N(0,\sigma^2)
@@ -106,14 +106,14 @@ Không có hệ số chặn vì $T_1+\dots+T_4$ đối xứng quanh 0, nên $P(A
 |---|---|---|---|---|
 | **Tuyến tính** | $X_1$ | $X_2$ | $X_3$ | $X_4$ |
 | **Phi tuyến** | $X_1$ | $X_2$ | $2\lvert X_3\rvert-1$ | $2\lvert X_4\rvert-1$ |
-| **Tương tác** | $X_1\operatorname{sign}(X_2)$ | $2\lvert X_2\rvert-1$ | $X_3\operatorname{sign}(X_4)$ | $2\lvert X_4\rvert-1$ |
+| **Tương tác** | $X_1\,\mathrm{sign}(X_2)$ | $2\lvert X_2\rvert-1$ | $X_3\,\mathrm{sign}(X_4)$ | $2\lvert X_4\rvert-1$ |
 
 - $2\lvert X\rvert-1$ là **hình chữ V**: thấp nhất ở giữa, cao ở hai đầu. Ví dụ BMI: quá gầy và quá béo đều làm tăng nguy cơ.
-- $X_1\operatorname{sign}(X_2)$ là **đổi chiều**: $X_1$ làm tăng kết quả khi $X_2>0$ và làm giảm khi $X_2<0$. Ví dụ tăng liều có lợi cho nhóm này nhưng có hại cho nhóm kia.
+- $X_1\,\mathrm{sign}(X_2)$ là **đổi chiều**: $X_1$ làm tăng kết quả khi $X_2>0$ và làm giảm khi $X_2<0$. Ví dụ tăng liều có lợi cho nhóm này nhưng có hại cho nhóm kia.
 
 ### 3.3 Vì sao ba dạng so sánh được với nhau
 
-Nếu $X\sim\mathrm{Uniform}(-1,1)$ thì $2\lvert X\rvert-1$ và $X_1\operatorname{sign}(X_2)$ cũng đúng là $\mathrm{Uniform}(-1,1)$. Dấu của $X_2$ lại độc lập với độ lớn $\lvert X_2\rvert$, nên trong cả ba dạng, $T_1,\dots,T_4$ đều độc lập và có cùng phân phối này. Do đó $e$, $\mu_0$ và $Y$ có **phân phối y hệt nhau** ở ba dạng; chỉ khác quan hệ giữa chúng với $X$. Kết quả thay đổi giữa ba dạng là do learner học được dạng hàm hay không, không do overlap hay nhiễu khác đi.
+Nếu $X\sim\mathrm{Uniform}(-1,1)$ thì $2\lvert X\rvert-1$ và $X_1\,\mathrm{sign}(X_2)$ cũng đúng là $\mathrm{Uniform}(-1,1)$. Dấu của $X_2$ lại độc lập với độ lớn $\lvert X_2\rvert$, nên trong cả ba dạng, $T_1,\dots,T_4$ đều độc lập và có cùng phân phối này. Do đó $e$, $\mu_0$ và $Y$ có **phân phối y hệt nhau** ở ba dạng; chỉ khác quan hệ giữa chúng với $X$. Kết quả thay đổi giữa ba dạng là do learner học được dạng hàm hay không, không do overlap hay nhiễu khác đi.
 
 ATO = ATE = 1 cả khi $\delta\ne0$. DML-PLR lấy trung bình $\tau(X)$ theo trọng số $e(1-e)$. Đổi dấu cả bốn $T$ thì $e(1-e)$ giữ nguyên còn $T_1$ đổi dấu, nên phần $\delta T_1$ triệt tiêu:
 
@@ -125,8 +125,8 @@ $$
 
 | Đại lượng | Công thức | Mặc định |
 |---|---|---|
-| Khoảng của $e$ | $\operatorname{expit}(\pm4\kappa)$ | $[0.12,\ 0.88]$ |
-| $\operatorname{Var}(\mu_0)$ | $4\times\tfrac13$ | 1.33 |
+| Khoảng của $e$ | $\mathrm{expit}(\pm4\kappa)$ | $[0.12,\ 0.88]$ |
+| $\mathrm{Var}(\mu_0)$ | $4\times\tfrac13$ | 1.33 |
 | $R^2$ của kết quả trong nhóm chứng | $1.33/(1.33+\sigma^2)$ | 0.57 |
 | Độ chệch nếu chỉ lấy hiệu hai trung bình | $E[\mu_0\mid A{=}1]-E[\mu_0\mid A{=}0]$, tính trên mẫu 2 triệu dòng | 0.62 |
 | Sai số chuẩn tham chiếu | $\sqrt{V/n}$, $V=\sigma^2\big[2+2(\sinh\kappa/\kappa)^4\big]+\delta^2/3$ | $\sqrt{4.36/n}$, bằng 0.066 khi $n=1000$ và 0.047 khi $n=2000$ |

@@ -12,7 +12,7 @@ $$
 
 $$
 \begin{aligned}
-\operatorname{logit} e(X)&=\gamma_0+\gamma_1X_1+\gamma_2X_2+\gamma_3X_3+\gamma_4X_4, & A\mid X&\sim\operatorname{Bernoulli}(e(X)),\\
+\mathrm{logit}\,e(X)&=\gamma_0+\gamma_1X_1+\gamma_2X_2+\gamma_3X_3+\gamma_4X_4, & A\mid X&\sim\mathrm{Bernoulli}(e(X)),\\
 \mu_0(X)&=\beta_0+\beta_1X_1+\beta_2X_2+\beta_3X_3+\beta_4X_4, & Y&=\mu_0(X)+\tau_0A+\varepsilon,\quad \varepsilon\sim\mathcal N(0,\sigma^2),\quad \varepsilon\perp(X,A).
 \end{aligned}
 $$
@@ -42,7 +42,7 @@ Cách đặt tham số giống `scenario/distribution_scenario` (`gamma`, `beta`
 $\gamma_0$ chỉ dịch toàn bộ logit lên hoặc xuống; các $\gamma_j$ giữ nguyên. Nó được chọn để tỷ lệ điều trị bằng mục tiêu:
 
 $$
-E\big[\operatorname{expit}(\gamma_0+\gamma_1X_1+\dots+\gamma_4X_4)\big]=p
+E\big[\mathrm{expit}(\gamma_0+\gamma_1X_1+\dots+\gamma_4X_4)\big]=p
 $$
 
 - Phương trình không có nghiệm dạng đóng. Giải bằng chia đôi trên một mẫu tham chiếu lớn, giống `_calibrate_gamma0` trong `scenario/distribution_scenario`.
@@ -53,8 +53,8 @@ $$
 Chuẩn hóa chỉ áp dụng cho phần chứa $X$, không gồm $\gamma_0$, $\beta_0$. Vì các $X_j$ độc lập, phương sai không có số hạng chéo:
 
 $$
-\operatorname{Var}\Big(\sum_j\gamma_jX_j\Big)=\sum_j\gamma_j^2=4\times0.25=1,\qquad
-\operatorname{Var}\Big(\sum_j\beta_jX_j\Big)=\sum_j\beta_j^2=1
+\mathrm{Var}\Big(\sum_j\gamma_jX_j\Big)=\sum_j\gamma_j^2=4\times0.25=1,\qquad
+\mathrm{Var}\Big(\sum_j\beta_jX_j\Big)=\sum_j\beta_j^2=1
 $$
 
 Chuẩn hóa là trừ trung bình rồi chia độ lệch chuẩn:
@@ -69,10 +69,10 @@ Với $m=0$ và $s=1$, bản chuẩn hóa **trùng** bản không chuẩn hóa. 
 
 | Đại lượng | Giá trị | Từ đâu |
 |---|---|---|
-| Độ lệch chuẩn của $\operatorname{logit} e$ | 1 | mục 1.2 |
-| 95% giá trị $e$ nằm trong | $[0.12,\ 0.88]$ | $\operatorname{expit}(\pm1.96)$ |
-| $\operatorname{Var}(\mu_0)$ | 1 | mục 1.2 |
-| $R^2$ baseline $=\operatorname{Var}(\mu_0)/(\operatorname{Var}(\mu_0)+\sigma^2)$ | 0.5 | |
+| Độ lệch chuẩn của $\mathrm{logit}\,e$ | 1 | mục 1.2 |
+| 95% giá trị $e$ nằm trong | $[0.12,\ 0.88]$ | $\mathrm{expit}(\pm1.96)$ |
+| $\mathrm{Var}(\mu_0)$ | 1 | mục 1.2 |
+| $R^2$ baseline $=\mathrm{Var}(\mu_0)/(\mathrm{Var}(\mu_0)+\sigma^2)$ | 0.5 | |
 | $P(A=1)$ | 0.5 | $\gamma_0=0$, mục 1.1 |
 | ATE | 1 | $\tau_0=1$ |
 
@@ -95,7 +95,7 @@ AIPW và DML-IRM phải cho cùng ước lượng khi dùng cùng dự đoán v�
 |---|---|
 | **K1. Sai số dự đoán** | Tính RMSE ngoài mẫu của $\hat e,\hat\mu_0,\hat\mu_1$ so với giá trị thật trên cả $n$ cá thể. Báo cáo thêm trung bình $\hat e-e$ theo 10 nhóm phân vị của $e$. |
 | **K2. Chọn biến** | Lưu hệ số Lasso ở từng fold. Với mỗi biến, tính tỷ lệ hệ số khác 0 trên $5R$ lần khớp tại mỗi $n$ ($R=200$), riêng cho $e,\mu_0,\mu_1$. Đối chiếu với độ chệch của IPTW–Lasso và AIPW–Lasso. |
-| **K3. Điểm xu hướng và trọng số** | So phân phối $\hat e$ với $e$. Hồi quy $\operatorname{logit}e$ theo $\operatorname{logit}\hat e$ khi $0<\hat e<1$, ghi riêng tỷ lệ ở hai biên. Với IPTW, chặn xác suất vào $[0.01,0.99]$ và báo cáo tỷ lệ bị chặn, trọng số lớn nhất, cỡ mẫu hiệu dụng tương đối (ESS/$n$). |
+| **K3. Điểm xu hướng và trọng số** | So phân phối $\hat e$ với $e$. Hồi quy $\mathrm{logit}\,e$ theo $\mathrm{logit}\,\hat e$ khi $0<\hat e<1$, ghi riêng tỷ lệ ở hai biên. Với IPTW, chặn xác suất vào $[0.01,0.99]$ và báo cáo tỷ lệ bị chặn, trọng số lớn nhất, cỡ mẫu hiệu dụng tương đối (ESS/$n$). |
 | **K4. Độ chệch sau điều chỉnh** | Ở từng $n$, lập bảng độ chệch theo phương pháp và learner. Chia độ chệch trung bình sau điều chỉnh cho độ chệch trung bình của chênh lệch thô, tính trên cùng các lần lặp. |
 | **K5. Ảnh hưởng của cỡ mẫu** | So sánh các chỉ số chính qua bốn cỡ mẫu. Báo cáo sai số Monte Carlo của độ chệch ($\mathrm{SD}/\sqrt R$) và tỷ số SE trung bình/SD khi có SE hợp lệ và SD dương. |
 | **K6. Ảnh hưởng của cross-fitting** | Trên cùng dữ liệu, so sánh dự đoán ngoài mẫu 5 fold với huấn luyện và dự đoán trên toàn mẫu. Đánh giá lại K1, K3 và các chỉ số ATE. |

@@ -93,7 +93,7 @@ Gọi bằng mã trong `estimate_all` / `PLAN`. Ký hiệu: $r_1=\frac{A}{\hat e
 
 | Mã | Ước lượng | SE | Đích |
 |---|---|---|---|
-| `tmle` | $Y,\hat\mu_a$ đưa về $[0,1]$; $\operatorname{logit}\hat\mu_a^*=\operatorname{logit}\hat\mu_a+\hat\varepsilon_a$ với $\hat\varepsilon_a$ giải $\sum_i r_{a,i}(Y_i-\hat\mu^*_{a,i})=0$; $\hat\psi=\frac1n\sum_i(\hat\mu_1^*-\hat\mu_0^*)$ | $\mathrm{SD}(\psi_i)/\sqrt n$, $\psi_i$ như AIPW tại $\hat\mu^*$ | ATE |
+| `tmle` | $Y,\hat\mu_a$ đưa về $[0,1]$; $\mathrm{logit}\,\hat\mu_a^*=\mathrm{logit}\,\hat\mu_a+\hat\varepsilon_a$ với $\hat\varepsilon_a$ giải $\sum_i r_{a,i}(Y_i-\hat\mu^*_{a,i})=0$; $\hat\psi=\frac1n\sum_i(\hat\mu_1^*-\hat\mu_0^*)$ | $\mathrm{SD}(\psi_i)/\sqrt n$, $\psi_i$ như AIPW tại $\hat\mu^*$ | ATE |
 | `dml_plr` | $\hat\theta=\sum_i\hat v_i\hat u_i/\sum_i\hat v_i^2$ | từ hàm ảnh hưởng $\hat v(\hat u-\hat\theta\hat v)/\overline{\hat v^2}$ | ATO (bằng ATE khi $\tau$ hằng) |
 | `causal_forest` | honest forest cực tiểu $\sum_i(\hat u_i-\tau\hat v_i)^2$, $\hat\tau(X_i)$ out-of-bag; $\hat\psi=\frac1n\sum_i\psi_i$, $\psi_i=\hat\tau(X_i)+(r_{1,i}-r_{0,i})(\hat u_i-\hat v_i\hat\tau(X_i))$ | $\mathrm{SD}(\psi_i)/\sqrt n$ | ATE |
 | `bcf` | $Y=\mu(X,\hat e)+\tau(X)A+\varepsilon$ (`stochtree`); trung bình hậu nghiệm của $\frac1n\sum_i\tau(X_i)$ | SD hậu nghiệm | ATE |
@@ -108,7 +108,7 @@ Vì các điểm này, kết quả của `lasso`, `rf`, `mlp`, `sl` không so tr
 | `rf` | tune và fit cuối đều 300 cây | tune 100 cây (`RF_TUNE_TREES`), fit cuối 300 cây |
 | `mlp` | trần 300 epoch khi tune | trần 1000 epoch (`MAX_ROUNDS`) |
 | `sl` (learner con) | `glm`, `lasso`, `rf`, `gbm`, `mlp` | `glm`, `lasso`, `rf`, `gbm`; bỏ `mlp` vì tune quá lâu (`SL_BASE`). Notebook có thể truyền `sl_base` vào `runner.run`; từ vòng 2 của loạt so sánh là `glm`, `lasso`, `gbm` |
-| `sl` (PS) | tầng cuối logistic (phạt L2, có hệ số chặn) trên xác suất | $\operatorname{logit}\hat e=\sum_j w_j\operatorname{logit}\hat p_j$, $w_j\ge0$, không phạt, không hệ số chặn, không ép $\sum_j w_j=1$; $\hat p_j$ chặn vào $[0.001, 0.999]$ (`learners/nnlogit.py`) |
+| `sl` (PS) | tầng cuối logistic (phạt L2, có hệ số chặn) trên xác suất | $\mathrm{logit}\,\hat e=\sum_j w_j\,\mathrm{logit}\,\hat p_j$, $w_j\ge0$, không phạt, không hệ số chặn, không ép $\sum_j w_j=1$; $\hat p_j$ chặn vào $[0.001, 0.999]$ (`learners/nnlogit.py`) |
 | `sl` (tune) | tune lại `rf`, `gbm` dù vừa tune xong trên cùng dữ liệu | lấy lại siêu tham số đã tune, kết quả không đổi (`_TUNED` trong `learners/tuning.py`) |
 | `sl` | `make("sl")` không tune vẫn chạy | `make("sl")` báo lỗi nếu thiếu siêu tham số đã tune |
 | mọi learner có tune | tune lại trong từng fold | mặc định như cũ; `tune_once=True` thì tune một lần trên cả mẫu rồi giữ siêu tham số đó ở mọi fold (nhóm `role` dùng cách này) |

@@ -36,7 +36,7 @@ $$
 \begin{aligned}
 &C_1,C_3,\dots,C_{10},Z,P,U,V_1,V_2,\epsilon_2\overset{\text{iid}}{\sim}N(0,1),\qquad C_2=\rho C_1+\sqrt{1-\rho^2}\,\epsilon_2\\
 &W=C_1+w_{noise}\,\varepsilon_W,\qquad K_0=k_{0,v_1}V_1+k_{0,v_2}V_2+\varepsilon_{K_0}\\
-&\operatorname{logit}e=\textstyle\sum_j g_{c_j}C_j+g_zZ+g_uU+g_{v_1}V_1,\qquad A\sim\operatorname{Bernoulli}(e)\\
+&\mathrm{logit}\,e=\textstyle\sum_j g_{c_j}C_j+g_zZ+g_uU+g_{v_1}V_1,\qquad A\sim\mathrm{Bernoulli}(e)\\
 &M=a_mA+\varepsilon_M\\
 &Y=\tau_dA+\textstyle\sum_j b_{c_j}C_j+b_pP+b_uU+b_{v_2}V_2+b_mM+\varepsilon_Y\\
 &K=k_aA+k_yY+\varepsilon_K
@@ -45,7 +45,7 @@ $$
 
 Mọi $\varepsilon\sim N(0,1)$. ATE $=\tau_d+a_mb_m=2$ ở mọi kịch bản.
 
-Mục 1 của README viết $A=\gamma_0+\gamma_1C+\epsilon_A$, tức $A$ liên tục. Notebook dùng $A\sim\operatorname{Bernoulli}(e)$ như mọi kịch bản còn lại.
+Mục 1 của README viết $A=\gamma_0+\gamma_1C+\epsilon_A$, tức $A$ liên tục. Notebook dùng $A\sim\mathrm{Bernoulli}(e)$ như mọi kịch bản còn lại.
 
 ### 2.2 Danh sách 13 kịch bản
 
@@ -92,7 +92,7 @@ $$
 | `correlated_confounder` | Tương quan có làm giảm tác hại của bỏ sót không? Hiệu chỉnh một biến có đủ không? | $\rho=0,0.3,0.6,0.9$; tỷ lệ bias còn lại $\mathrm{bias}(\lbrace C_1\rbrace )/\mathrm{bias}(\varnothing)$ tại từng $\rho$ |
 | `opposite_confounder` | Hai biến ngược chiều có triệt tiêu bias không? Hiệu chỉnh một hay cả hai thì sao? | bias của bốn tập khi $b_{c_2}=0,-0.35,-0.7,-1.05$ |
 
-Ở `correlated_confounder` dùng tỷ lệ thay vì so thẳng bias giữa các $\rho$, vì $\rho$ tăng thì tổng mức gây nhiễu cũng tăng: $\operatorname{Var}(\operatorname{logit}e)=0.98\,(1+\rho)$.
+Ở `correlated_confounder` dùng tỷ lệ thay vì so thẳng bias giữa các $\rho$, vì $\rho$ tăng thì tổng mức gây nhiễu cũng tăng: $\mathrm{Var}(\mathrm{logit}\,e)=0.98\,(1+\rho)$.
 
 ### 2.4 Vì sao chọn các hệ số này
 
@@ -200,7 +200,7 @@ Các số giây là ước tính; `multiple_confounder` có 10 biến nên có t
 | Bias mẫu lớn $B(s)$ | OLS và AIPW với `glm` trên một mẫu $n=2\,000\,000$ | gạch đen trên hình ở mục 5 và 7 của notebook, thay bản 300.000 dòng |
 | Ảnh hưởng của đổi tập biến | $\Delta(s,s')$ ở mục 2.3, tính cho từng cặp (phương pháp, learner) | cả hai phần |
 | Phần bias còn lại | $\mathrm{bias}(c,s)/B(s)$ với cặp $c$ và tập sai $s$; chỉ tính khi $\lvert B(s)\rvert\ge0.05$, dưới mức đó dùng $\Delta$ | phần learner |
-| Tập biến hay cặp quan trọng hơn | $D_{\text{tập}}=\operatorname*{mean}_c\big[\max_s\mathrm{RMSE}-\min_s\mathrm{RMSE}\big]$ và $D_{\text{cặp}}=\operatorname*{mean}_s\big[\max_c\mathrm{RMSE}-\min_c\mathrm{RMSE}\big]$; kịch bản chỉ có một tập khác ∅ thì $D_{\text{tập}}$ tính thêm ∅, ghi ở cột riêng | phần learner |
+| Tập biến hay cặp quan trọng hơn | $D_{\text{tập}}=\mathrm{mean}_c\big[\max_s\mathrm{RMSE}-\min_s\mathrm{RMSE}\big]$ và $D_{\text{cặp}}=\mathrm{mean}_s\big[\max_c\mathrm{RMSE}-\min_c\mathrm{RMSE}\big]$; kịch bản chỉ có một tập khác ∅ thì $D_{\text{tập}}$ tính thêm ∅, ghi ở cột riêng | phần learner |
 | Sai số của $\hat e,\hat\mu$ so với hàm thật | RMSE | chỉ ở tập chứa đủ biến tác động đến $A$ và $Y$; tập khác dùng log-loss và $R^2$ |
 
 - Mẫu lớn tăng lên 2 triệu dòng vì ở 300.000 dòng, sai số chuẩn khoảng 0.004, chưa đủ nhỏ so với mức 0.01 của biến yếu.

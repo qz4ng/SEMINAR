@@ -122,125 +122,125 @@ def _colspec(metrics, col, d, col_order):
 
 
 
-# # ------------------------------------------------------------------ Monte Carlo: đường theo n / tham số
-# # TODO(chỉnh): metric_grid (x là số: đường) và dot_grid (x là nhóm: chấm) dùng chung phần lớn logic (_spec, _decorate,
-# # marks, legend). Ứng viên gộp thành một hàm với tham số kind="line"|"dot" (bước 3: đếm xem hàm nào còn dùng).
-# def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_sd_ratio"), x: str = "n",
-#                 hue: str = "estimator", row: str | None = None, col: str | None = None, hue_order=None,
-#                 row_order=None, col_order=None, style_by: str | None = None, style_order=None, styles=None,
-#                 R: int | None = None, limits: pd.DataFrame | None = None, marks: pd.DataFrame | None = None,
-#                 labels=None, title: str = "", xlabel: str | None = None, panel_size=(3.3, 2.5),
-#                 limit_label: str = "giới hạn mẫu lớn", mark_label: str = "bias mẫu lớn", names=None):
-#     """
-#     Metric theo n (hoặc theo tham số quét x): mỗi đường một hue, mỗi ô một metric của một giá trị row; các ô xếp dọc.
-#     Các ô cùng metric chung trục y để so sánh. Bias có thanh ±1.96·MC-SE; RMSE/SD có đường tham chiếu ∝ 1/√n; coverage có
-#     dải 0.95 ± 2 MC-SE.
+# ------------------------------------------------------------------ Monte Carlo: đường theo n / tham số
+# TODO(chỉnh): metric_grid (x là số: đường) và dot_grid (x là nhóm: chấm) dùng chung phần lớn logic (_spec, _decorate,
+# marks, legend). Ứng viên gộp thành một hàm với tham số kind="line"|"dot" (bước 3: đếm xem hàm nào còn dùng).
+def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_sd_ratio"), x: str = "n",
+                hue: str = "estimator", row: str | None = None, col: str | None = None, hue_order=None,
+                row_order=None, col_order=None, style_by: str | None = None, style_order=None, styles=None,
+                R: int | None = None, limits: pd.DataFrame | None = None, marks: pd.DataFrame | None = None,
+                labels=None, title: str = "", xlabel: str | None = None, panel_size=(3.3, 2.5),
+                limit_label: str = "giới hạn mẫu lớn", mark_label: str = "bias mẫu lớn", names=None):
+    """
+    Metric theo n (hoặc theo tham số quét x): mỗi đường một hue, mỗi ô một metric của một giá trị row; các ô xếp dọc.
+    Các ô cùng metric chung trục y để so sánh. Bias có thanh ±1.96·MC-SE; RMSE/SD có đường tham chiếu ∝ 1/√n; coverage có
+    dải 0.95 += 2 MC-SE.
 
-#     Tham số:
-#         summary: bảng metrics.summarize, mỗi (x, hue, row, col, style_by) đúng một dòng.
-#         metrics: một hoặc nhiều metric (xem METRICS).
-#         x: "n" (trục log, vạch đúng các n đã chạy) hoặc tên tham số quét (trục tuyến tính); xlabel là tên trục.
-#         hue: cột quyết định màu; row: cột tách nhóm ô; col: cột tách ô khi chỉ có một metric.
-#         style_by: cột quyết định kiểu nét của đường.
-#         hue_order, row_order, col_order, style_order: thứ tự hiển thị; hue_order cũng quyết định màu.
-#         styles: {hue: dict(color, ls)} thay cho style().
-#         R: số lần lặp để vẽ dải MC của coverage (mặc định lấy cột R của summary).
-#         limits: DataFrame [hue, (row), (col), value], đường ngang cùng màu hue trên ô bias (giới hạn mẫu lớn);
-#             limit_label là chú thích.
-#         marks: DataFrame [hue, (row), (col), x, value], vạch ngắn trên ô bias tại từng x (bias tiệm cận); mark_label là
-#             chú thích.
-#         labels, names: nhãn thay thế cho metric và cho các giá trị còn lại.
-#         panel_size: (rộng, cao) mỗi ô, inch.
-#     Trả về: Figure.
-#     """
-#     lab = _labeler(names)
-#     d0 = summary
-#     hue_order = hue_order or order_of(d0[hue])
-#     rows = row_order or (list(dict.fromkeys(d0[row])) if row else [None])
-#     colspec = _colspec(metrics, col, d0, col_order)
-#     svals = (style_order or list(dict.fromkeys(d0[style_by]))) if style_by else [None]
-#     R = _R(d0, R)
-#     _unique(d0, [x, hue, row, col, style_by])
-#     fig, axes = _column(len(rows) * len(colspec), panel_size)
-#     share = {}   # cùng metric ở các hàng (hoặc mọi ô khi có col) dùng chung trục y để so sánh
-#     used = set()
-#     for i, rv in enumerate(rows):
-#         for j, (m, cv) in enumerate(colspec):
-#             ax, spec = axes[i * len(colspec) + j], _spec(m, labels)
-#             if len(rows) > 1 or col:
-#                 key = "all" if col else m
-#                 if key in share:
-#                     ax.sharey(share[key])
-#                 else:
-#                     share[key] = ax
-#             d = d0 if rv is None else d0[d0[row] == rv]
-#             d = d if cv is None else d[d[col] == cv]
-#             for h in hue_order:
-#                 st = (styles or {}).get(h) or style(h, hue_order)
-#                 for k, sv in enumerate(svals):
-#                     g = d[d[hue] == h] if sv is None else d[(d[hue] == h) & (d[style_by] == sv)]
-#                     g = g.dropna(subset=[m]).sort_values(x)
-#                     if g.empty:
-#                         continue
-#                     kw = _kw(st)
-#                     if sv is not None:
-#                         kw["ls"] = LINESTYLES[k % len(LINESTYLES)]
-#                     err = spec.get("err")
-#                     if err and err in g and g[err].notna().any():
-#                         ax.errorbar(g[x], g[m], yerr=config.Z * g[err], elinewidth=1.1, **kw)
-#                     else:
-#                         ax.plot(g[x], g[m], **kw)
-#             if spec.get("sqrt_n") and x == "n" and len(d):
-#                 first = d[d[x] == d[x].min()][m]
-#                 first = first[np.isfinite(first) & (first > 0)]
-#                 if len(first):
-#                     grid = np.array(sorted(d[x].unique()), float)
-#                     ax.plot(grid, first.min() * np.sqrt(grid[0] / grid), color=INK_3, ls=":", lw=1.3, zorder=1)
-#                     used.add("sqrt")
-#             for extra, kind in ((limits, "limit"), (marks, "mark")):
-#                 if extra is None or m not in ("bias", "abs_bias"):
-#                     continue
-#                 e = extra
-#                 if row and row in e:
-#                     e = e[e[row] == rv]
-#                 if col and col in e:
-#                     e = e[e[col] == cv]
-#                 for h in hue_order:
-#                     eh = e[e[hue] == h] if hue in e else e.iloc[0:0]
-#                     if eh.empty:
-#                         continue
-#                     c = ((styles or {}).get(h) or style(h, hue_order))["color"]
-#                     if kind == "limit":
-#                         ax.axhline(float(eh["value"].iloc[0]), color=c, lw=1.2, ls=(0, (6, 2)), alpha=0.9, zorder=1.4)
-#                     else:
-#                         ax.plot(eh[x], eh["value"], ls="", marker="_", ms=13, mew=2.2, color=c, zorder=4)
-#                     used.add(kind)
-#             _decorate(ax, spec, R, d0[m])
-#             if x == "n":
-#                 _n_axis(ax, d0[x])
-#             else:
-#                 xs = sorted(d0[x].dropna().unique())
-#                 if len(xs) <= 9:
-#                     ax.set_xticks(xs, [f"{v:g}" for v in xs])
-#             head = spec["label"] if cv is None else f"{spec['label']} · {lab(cv)}"
-#             ax.set_title(head if rv is None else f"{_tag(row, rv, lab)} · {head}")
-#             ax.set_xlabel(xlabel or ("n" if x == "n" else x))
-#     handles = [_handle(lab(h), (styles or {}).get(h) or style(h, hue_order)) for h in hue_order
-#                if (d0[hue] == h).any()]
-#     if style_by:
-#         handles += [Line2D([], [], color=INK_2, ls=LINESTYLES[k % len(LINESTYLES)], label=lab(sv))
-#                     for k, sv in enumerate(svals)]
-#     if "sqrt" in used:
-#         handles.append(Line2D([], [], color=INK_3, ls=":", lw=1.3, label="∝ 1/√n"))
-#     if any(_spec(m).get("band") for m, _ in colspec) and R:
-#         handles.append(Patch(color=SHADE, label=f"0.95 ± 2 MC-SE (R = {R:,})"))
-#     if "limit" in used:
-#         handles.append(Line2D([], [], color=INK_2, ls=(0, (6, 2)), lw=1.2, label=limit_label))
-#     if "mark" in used:
-#         handles.append(Line2D([], [], color=INK_2, ls="", marker="_", ms=13, mew=2.2, label=mark_label))
-#     _legend(fig, handles)
-#     _title(fig, title)
-#     return fig
+    Tham số:
+        summary: bảng metrics.summarize, mỗi (x, hue, row, col, style_by) đúng một dòng.
+        metrics: một hoặc nhiều metric (xem METRICS).
+        x: "n" (trục log, vạch đúng các n đã chạy) hoặc tên tham số quét (trục tuyến tính); xlabel là tên trục.
+        hue: cột quyết định màu; row: cột tách nhóm ô; col: cột tách ô khi chỉ có một metric.
+        style_by: cột quyết định kiểu nét của đường.
+        hue_order, row_order, col_order, style_order: thứ tự hiển thị; hue_order cũng quyết định màu.
+        styles: {hue: dict(color, ls)} thay cho style().
+        R: số lần lặp để vẽ dải MC của coverage (mặc định lấy cột R của summary).
+        limits: DataFrame [hue, (row), (col), value], đường ngang cùng màu hue trên ô bias (giới hạn mẫu lớn);
+            limit_label là chú thích.
+        marks: DataFrame [hue, (row), (col), x, value], vạch ngắn trên ô bias tại từng x (bias tiệm cận); mark_label là
+            chú thích.
+        labels, names: nhãn thay thế cho metric và cho các giá trị còn lại.
+        panel_size: (rộng, cao) mỗi ô, inch.
+    Trả về: Figure.
+    """
+    lab = _labeler(names)
+    d0 = summary
+    hue_order = hue_order or order_of(d0[hue])
+    rows = row_order or (list(dict.fromkeys(d0[row])) if row else [None])
+    colspec = _colspec(metrics, col, d0, col_order)
+    svals = (style_order or list(dict.fromkeys(d0[style_by]))) if style_by else [None]
+    R = _R(d0, R)
+    _unique(d0, [x, hue, row, col, style_by])
+    fig, axes = _column(len(rows) * len(colspec), panel_size)
+    share = {}   # cùng metric ở các hàng (hoặc mọi ô khi có col) dùng chung trục y để so sánh
+    used = set()
+    for i, rv in enumerate(rows):
+        for j, (m, cv) in enumerate(colspec):
+            ax, spec = axes[i * len(colspec) + j], _spec(m, labels)
+            if len(rows) > 1 or col:
+                key = "all" if col else m
+                if key in share:
+                    ax.sharey(share[key])
+                else:
+                    share[key] = ax
+            d = d0 if rv is None else d0[d0[row] == rv]
+            d = d if cv is None else d[d[col] == cv]
+            for h in hue_order:
+                st = (styles or {}).get(h) or style(h, hue_order)
+                for k, sv in enumerate(svals):
+                    g = d[d[hue] == h] if sv is None else d[(d[hue] == h) & (d[style_by] == sv)]
+                    g = g.dropna(subset=[m]).sort_values(x)
+                    if g.empty:
+                        continue
+                    kw = _kw(st)
+                    if sv is not None:
+                        kw["ls"] = LINESTYLES[k % len(LINESTYLES)]
+                    err = spec.get("err")
+                    if err and err in g and g[err].notna().any():
+                        ax.errorbar(g[x], g[m], yerr=config.Z * g[err], elinewidth=1.1, **kw)
+                    else:
+                        ax.plot(g[x], g[m], **kw)
+            if spec.get("sqrt_n") and x == "n" and len(d):
+                first = d[d[x] == d[x].min()][m]
+                first = first[np.isfinite(first) & (first > 0)]
+                if len(first):
+                    grid = np.array(sorted(d[x].unique()), float)
+                    ax.plot(grid, first.min() * np.sqrt(grid[0] / grid), color=INK_3, ls=":", lw=1.3, zorder=1)
+                    used.add("sqrt")
+            for extra, kind in ((limits, "limit"), (marks, "mark")):
+                if extra is None or m not in ("bias", "abs_bias"):
+                    continue
+                e = extra
+                if row and row in e:
+                    e = e[e[row] == rv]
+                if col and col in e:
+                    e = e[e[col] == cv]
+                for h in hue_order:
+                    eh = e[e[hue] == h] if hue in e else e.iloc[0:0]
+                    if eh.empty:
+                        continue
+                    c = ((styles or {}).get(h) or style(h, hue_order))["color"]
+                    if kind == "limit":
+                        ax.axhline(float(eh["value"].iloc[0]), color=c, lw=1.2, ls=(0, (6, 2)), alpha=0.9, zorder=1.4)
+                    else:
+                        ax.plot(eh[x], eh["value"], ls="", marker="_", ms=13, mew=2.2, color=c, zorder=4)
+                    used.add(kind)
+            _decorate(ax, spec, R, d0[m])
+            if x == "n":
+                _n_axis(ax, d0[x])
+            else:
+                xs = sorted(d0[x].dropna().unique())
+                if len(xs) <= 9:
+                    ax.set_xticks(xs, [f"{v:g}" for v in xs])
+            head = spec["label"] if cv is None else f"{spec['label']} - {lab(cv)}"
+            ax.set_title(head if rv is None else f"{_tag(row, rv, lab)} - {head}")
+            ax.set_xlabel(xlabel or ("n" if x == "n" else x))
+    handles = [_handle(lab(h), (styles or {}).get(h) or style(h, hue_order)) for h in hue_order
+               if (d0[hue] == h).any()]
+    if style_by:
+        handles += [Line2D([], [], color=INK_2, ls=LINESTYLES[k % len(LINESTYLES)], label=lab(sv))
+                    for k, sv in enumerate(svals)]
+    if "sqrt" in used:
+        handles.append(Line2D([], [], color=INK_3, ls=":", lw=1.3, label="∝ 1/√n"))
+    if any(_spec(m).get("band") for m, _ in colspec) and R:
+        handles.append(Patch(color=SHADE, label=f"(R = {R:,})"))
+    if "limit" in used:
+        handles.append(Line2D([], [], color=INK_2, ls=(0, (6, 2)), lw=1.2, label=limit_label))
+    if "mark" in used:
+        handles.append(Line2D([], [], color=INK_2, ls="", marker="_", ms=13, mew=2.2, label=mark_label))
+    _legend(fig, handles)
+    _title(fig, title)
+    return fig
 
 
 

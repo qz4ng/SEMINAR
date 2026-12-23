@@ -244,86 +244,86 @@ def metric_grid(summary: pd.DataFrame, metrics=("bias", "rmse", "coverage", "se_
 
 
 
-# #  Monte Carlo: so sánh theo hàng (dot plot)
-# # TODO(chỉnh): xem ghi chú ở metric_grid về việc gộp hai hàm.
-# def dot_grid(summary: pd.DataFrame, x: str = "scenario", metrics=("bias",), hue: str = "estimator",
-#              row: str | None = None, col: str | None = None, x_order=None, hue_order=None, row_order=None,
-#              col_order=None, styles=None, R: int | None = None, marks: pd.DataFrame | None = None, labels=None,
-#              x_labels=None, title: str = "", height: float = 3.0, mark_label: str = "bias mẫu lớn", names=None):
-#     """
-#     So sánh các nhóm (kịch bản, chiến lược...): trục x = tên nhóm, trục y = giá trị của metric, mỗi chấm tròn một hue.
-#     Các giá trị của col nằm ngang nhau và chung trục y (ví dụ n = 500 và n = 2000); row và metric xếp xuống dòng.
-#     Bias có thanh ±1.96·MC-SE; coverage có dải 0.95 ± 2 MC-SE.
+#  Monte Carlo: so sánh theo hàng (dot plot)
+# TODO(chỉnh): xem ghi chú ở metric_grid về việc gộp hai hàm.
+def dot_grid(summary: pd.DataFrame, x: str = "scenario", metrics=("bias",), hue: str = "estimator",
+             row: str | None = None, col: str | None = None, x_order=None, hue_order=None, row_order=None,
+             col_order=None, styles=None, R: int | None = None, marks: pd.DataFrame | None = None, labels=None,
+             x_labels=None, title: str = "", height: float = 3.0, mark_label: str = "bias mẫu lớn", names=None):
+    """
+    So sánh các nhóm (kịch bản, chiến lược...): trục x = tên nhóm, trục y = giá trị của metric, mỗi chấm tròn một hue.
+    Các giá trị của col nằm ngang nhau và chung trục y (ví dụ n = 500 và n = 2000); row và metric xếp xuống dòng.
+    Bias có thanh ±1.96·MC-SE; coverage có dải 0.95 ± 2 MC-SE.
 
-#     Tham số:
-#         summary: bảng metrics.summarize, mỗi (x, hue, row, col) đúng một dòng.
-#         x, hue, row, col: tên cột dùng cho trục x, màu, hàng và cột của lưới.
-#         metrics: một hoặc nhiều metric (xem METRICS).
-#         x_order, hue_order, row_order, col_order: thứ tự hiển thị; hue_order cũng quyết định màu.
-#         styles: {hue: dict(color, ls)} thay cho style().
-#         R: số lần lặp để vẽ dải MC của coverage (mặc định lấy cột R của summary).
-#         marks: DataFrame [x, hue, (row), (col), value], vạch ngang ngắn trên ô bias (bias tiệm cận); mark_label là chú thích.
-#         labels, x_labels, names: nhãn thay thế cho metric, cho giá trị trục x, cho các giá trị còn lại.
-#         height: chiều cao mỗi hàng (inch).
-#     Trả về: Figure.
-#     """
-#     lab = _labeler(names)
-#     hue_order = hue_order or order_of(summary[hue])
-#     hues = [h for h in hue_order if (summary[hue] == h).any()]
-#     x_order = x_order or list(dict.fromkeys(summary[x]))
-#     metrics = [metrics] if isinstance(metrics, str) else list(metrics)
-#     rows = row_order or (list(dict.fromkeys(summary[row])) if row else [None])
-#     cols = col_order or (list(dict.fromkeys(summary[col])) if col else [None])
-#     R = _R(summary, R)
-#     _unique(summary, [x, hue, row, col])
-#     pos = {v: i for i, v in enumerate(x_order)}
-#     off = {h: (k - (len(hues) - 1) / 2) * 0.7 / len(hues) for k, h in enumerate(hues)}
-#     color = {h: ((styles or {}).get(h) or style(h, hue_order))["color"] for h in hues}
-#     w = min(max(6.4 / len(cols), 0.9 * len(x_order) + 0.6), 14 / len(cols))
-#     nrow = len(rows) * len(metrics)
-#     fig, axes = _subplots(nrow, len(cols), figsize=(w * len(cols), height * nrow + 0.9), squeeze=False, sharey="row")
-#     used = set()
+    Tham số:
+        summary: bảng metrics.summarize, mỗi (x, hue, row, col) đúng một dòng.
+        x, hue, row, col: tên cột dùng cho trục x, màu, hàng và cột của lưới.
+        metrics: một hoặc nhiều metric (xem METRICS).
+        x_order, hue_order, row_order, col_order: thứ tự hiển thị; hue_order cũng quyết định màu.
+        styles: {hue: dict(color, ls)} thay cho style().
+        R: số lần lặp để vẽ dải MC của coverage (mặc định lấy cột R của summary).
+        marks: DataFrame [x, hue, (row), (col), value], vạch ngang ngắn trên ô bias (bias tiệm cận); mark_label là chú thích.
+        labels, x_labels, names: nhãn thay thế cho metric, cho giá trị trục x, cho các giá trị còn lại.
+        height: chiều cao mỗi hàng (inch).
+    Trả về: Figure.
+    """
+    lab = _labeler(names)
+    hue_order = hue_order or order_of(summary[hue])
+    hues = [h for h in hue_order if (summary[hue] == h).any()]
+    x_order = x_order or list(dict.fromkeys(summary[x]))
+    metrics = [metrics] if isinstance(metrics, str) else list(metrics)
+    rows = row_order or (list(dict.fromkeys(summary[row])) if row else [None])
+    cols = col_order or (list(dict.fromkeys(summary[col])) if col else [None])
+    R = _R(summary, R)
+    _unique(summary, [x, hue, row, col])
+    pos = {v: i for i, v in enumerate(x_order)}
+    off = {h: (k - (len(hues) - 1) / 2) * 0.7 / len(hues) for k, h in enumerate(hues)}
+    color = {h: ((styles or {}).get(h) or style(h, hue_order))["color"] for h in hues}
+    w = min(max(6.4 / len(cols), 0.9 * len(x_order) + 0.6), 14 / len(cols))
+    nrow = len(rows) * len(metrics)
+    fig, axes = _subplots(nrow, len(cols), figsize=(w * len(cols), height * nrow + 0.9), squeeze=False, sharey="row")
+    used = set()
 
-#     def pick(d, rv, cv, h=None):
-#         """Các dòng của d thuộc ô (rv, cv) và series h; cột không có trong d thì không lọc."""
-#         for key, val in ((row, rv), (col, cv), (hue, h)):
-#             if key and val is not None and key in d:
-#                 d = d[d[key] == val]
-#         return d[d[x].isin(x_order)]
+    def pick(d, rv, cv, h=None):
+        """Các dòng của d thuộc ô (rv, cv) và series h; cột không có trong d thì không lọc."""
+        for key, val in ((row, rv), (col, cv), (hue, h)):
+            if key and val is not None and key in d:
+                d = d[d[key] == val]
+        return d[d[x].isin(x_order)]
 
-#     for i, (rv, m) in enumerate((rv, m) for rv in rows for m in metrics):
-#         spec = _spec(m, labels)
-#         for ax, cv in zip(axes[i], cols):
-#             for k in range(0, len(x_order), 2):
-#                 ax.axvspan(k - 0.5, k + 0.5, color="#fafafa", lw=0, zorder=0)
-#             for h in hues:
-#                 g = pick(summary, rv, cv, h).dropna(subset=[m])
-#                 kw = {**_kw(dict(color=color[h]), ms=7), "ls": "", "zorder": 3}
-#                 err = spec.get("err")
-#                 xs = g[x].map(pos).to_numpy(float) + off[h]
-#                 if err and err in g and g[err].notna().any():
-#                     ax.errorbar(xs, g[m], yerr=config.Z * g[err], elinewidth=1.3, **kw)
-#                 else:
-#                     ax.plot(xs, g[m], **kw)
-#                 if marks is not None and m in ("bias", "abs_bias"):
-#                     e = pick(marks, rv, cv, h)
-#                     if len(e):
-#                         ax.plot(e[x].map(pos).to_numpy(float) + off[h], e["value"], ls="", marker="_", ms=11, mew=2,
-#                                 color=INK, zorder=4)
-#                         used.add("mark")
-#             _decorate(ax, spec, R, pick(summary, rv, None)[m])
-#             _cat_axis(ax, [(x_labels or {}).get(v, lab(v)) for v in x_order], w / len(x_order) * 0.9)
-#             ax.set_xlim(-0.5, len(x_order) - 0.5)
-#             ax.set_title(" · ".join(_tag(key, v, lab) for key, v in ((row, rv), (col, cv)) if key) or spec["label"])
-#         axes[i][0].set_ylabel(spec["label"])
-#     handles = [_handle(lab(h), dict(color=color[h], ls="")) for h in hues]
-#     if any(_spec(m).get("band") for m in metrics) and R:
-#         handles.append(Patch(color=SHADE, label=f"0.95 ± 2 MC-SE (R = {R:,})"))
-#     if "mark" in used:
-#         handles.append(Line2D([], [], color=INK, ls="", marker="_", ms=11, mew=2, label=mark_label))
-#     _legend(fig, handles)
-#     _title(fig, title)
-#     return fig
+    for i, (rv, m) in enumerate((rv, m) for rv in rows for m in metrics):
+        spec = _spec(m, labels)
+        for ax, cv in zip(axes[i], cols):
+            for k in range(0, len(x_order), 2):
+                ax.axvspan(k - 0.5, k + 0.5, color="#fafafa", lw=0, zorder=0)
+            for h in hues:
+                g = pick(summary, rv, cv, h).dropna(subset=[m])
+                kw = {**_kw(dict(color=color[h]), ms=7), "ls": "", "zorder": 3}
+                err = spec.get("err")
+                xs = g[x].map(pos).to_numpy(float) + off[h]
+                if err and err in g and g[err].notna().any():
+                    ax.errorbar(xs, g[m], yerr=config.Z * g[err], elinewidth=1.3, **kw)
+                else:
+                    ax.plot(xs, g[m], **kw)
+                if marks is not None and m in ("bias", "abs_bias"):
+                    e = pick(marks, rv, cv, h)
+                    if len(e):
+                        ax.plot(e[x].map(pos).to_numpy(float) + off[h], e["value"], ls="", marker="_", ms=11, mew=2,
+                                color=INK, zorder=4)
+                        used.add("mark")
+            _decorate(ax, spec, R, pick(summary, rv, None)[m])
+            _cat_axis(ax, [(x_labels or {}).get(v, lab(v)) for v in x_order], w / len(x_order) * 0.9)
+            ax.set_xlim(-0.5, len(x_order) - 0.5)
+            ax.set_title(" · ".join(_tag(key, v, lab) for key, v in ((row, rv), (col, cv)) if key) or spec["label"])
+        axes[i][0].set_ylabel(spec["label"])
+    handles = [_handle(lab(h), dict(color=color[h], ls="")) for h in hues]
+    if any(_spec(m).get("band") for m in metrics) and R:
+        handles.append(Patch(color=SHADE, label=f"0.95 ± 2 MC-SE (R = {R:,})"))
+    if "mark" in used:
+        handles.append(Line2D([], [], color=INK, ls="", marker="_", ms=11, mew=2, label=mark_label))
+    _legend(fig, handles)
+    _title(fig, title)
+    return fig
 
 
 #  Monte Carlo: phân phối ước lượng
@@ -553,37 +553,37 @@ def heatmap_grid(summary: pd.DataFrame, value: str, index, columns: str, panel: 
     return fig
 
 
-# # ------------------------------------------------------------------ so sánh hai trạng thái, phân tán, cột
-# # TODO(chỉnh): dumbbell, quadrant, grouped_bars: kiểm tra notebook còn dùng không (lệnh grep ở bước 3). dumbbell
-# # gần giống love_plot (chấm trước/sau trên từng hàng), có thể bỏ hoặc gộp nếu chỉ dùng một chỗ.
-# def dumbbell(df: pd.DataFrame, y: str, a: str, b: str, labels=("trước", "sau"), ax=None, ref=None, title: str = "",
-#              xlabel: str = "", y_labels=None):
-#     """
-#     So sánh hai trạng thái: mỗi hàng một y, chấm xanh dương = a, chấm đỏ = b, nối bằng đoạn xám.
+# ------------------------------------------------------------------ so sánh hai trạng thái, phân tán, cột
+# TODO(chỉnh): dumbbell, quadrant, grouped_bars: kiểm tra notebook còn dùng không (lệnh grep ở bước 3). dumbbell
+# gần giống love_plot (chấm trước/sau trên từng hàng), có thể bỏ hoặc gộp nếu chỉ dùng một chỗ.
+def dumbbell(df: pd.DataFrame, y: str, a: str, b: str, labels=("trước", "sau"), ax=None, ref=None, title: str = "",
+             xlabel: str = "", y_labels=None):
+    """
+    So sánh hai trạng thái: mỗi hàng một y, chấm xanh dương = a, chấm đỏ = b, nối bằng đoạn xám.
 
-#     Tham số:
-#         df: bảng có các cột y, a, b.
-#         labels: chú thích của a và b.
-#         ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
-#         ref: đường tham chiếu dọc (ví dụ 0.1).
-#         y_labels: {giá trị của y: nhãn}.
-#     Trả về: Figure.
-#     """
-#     own = ax is None
-#     if own:
-#         _, ax = _subplots(figsize=(6.4, 0.38 * len(df) + 1.5))
-#     yy = np.arange(len(df))
-#     ax.hlines(yy, df[a], df[b], color=LINK, lw=2.4, zorder=1)
-#     for c, color, name, z in ((a, BEFORE, labels[0], 3), (b, AFTER, labels[1], 4)):
-#         ax.plot(df[c], yy, **{**_kw(dict(color=color), ms=8), "ls": ""}, label=name, zorder=z)
-#     if ref is not None:
-#         _ref(ax, ref, vertical=True)
-#     _rows_axis(ax, [(y_labels or {}).get(v, label(v)) for v in df[y]])
-#     ax.set_xlabel(xlabel)
-#     ax.set_title(title)
-#     if own:
-#         _legend(ax.figure, ax.get_legend_handles_labels()[0])
-#     return ax.figure
+    Tham số:
+        df: bảng có các cột y, a, b.
+        labels: chú thích của a và b.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng kèm chú thích.
+        ref: đường tham chiếu dọc (ví dụ 0.1).
+        y_labels: {giá trị của y: nhãn}.
+    Trả về: Figure.
+    """
+    own = ax is None
+    if own:
+        _, ax = _subplots(figsize=(6.4, 0.38 * len(df) + 1.5))
+    yy = np.arange(len(df))
+    ax.hlines(yy, df[a], df[b], color=LINK, lw=2.4, zorder=1)
+    for c, color, name, z in ((a, BEFORE, labels[0], 3), (b, AFTER, labels[1], 4)):
+        ax.plot(df[c], yy, **{**_kw(dict(color=color), ms=8), "ls": ""}, label=name, zorder=z)
+    if ref is not None:
+        _ref(ax, ref, vertical=True)
+    _rows_axis(ax, [(y_labels or {}).get(v, label(v)) for v in df[y]])
+    ax.set_xlabel(xlabel)
+    ax.set_title(title)
+    if own:
+        _legend(ax.figure, ax.get_legend_handles_labels()[0])
+    return ax.figure
 
 
 # def quadrant(df: pd.DataFrame, x: str, y: str, text: str, xcut=None, ycut=None, notes=None, ax=None,

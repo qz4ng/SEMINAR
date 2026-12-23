@@ -13,8 +13,8 @@ from .theme import (
 )
 from ._base import label, order_of, save_fig, style
 from .balance_plots import LOVE_HANDLES, love_plot, smd_dots
-from .dag_plots import dag_grid, draw_dag
-from .montecarlo_plots import box_grid, grouped_bars, heatmap, heatmap_grid, metric_grid
+from .dag_plots import dag_grid, draw_dag, role_scatter
+from .montecarlo_plots import box_grid, dot_grid, dumbbell, grouped_bars, heatmap, heatmap_grid, metric_grid
 from .sample_plots import PS_HANDLES, dist_by_group, forest, ps_overlap
 
 PLOT_FUNCTIONS: dict[str, Callable[..., Any]] = {
@@ -25,6 +25,9 @@ PLOT_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "smd_dots": smd_dots,
     "draw_dag": draw_dag,
     "dag_grid": dag_grid,
+    "role_scatter": role_scatter,
+    "dot_grid": dot_grid,
+    "dumbbell": dumbbell,
     "box_grid": box_grid,
     "heatmap": heatmap,
     "heatmap_grid": heatmap_grid,
@@ -63,7 +66,7 @@ __all__ = [
     "AFTER", "AXIS", "BEFORE", "CATEGORICAL", "COVERAGE", "DIVERGING", "ESTIMATOR_ORDER", "GRID", "HIST",
     "INK", "INK_2", "INK_3", "LABELS", "LINESTYLES", "LINK", "METRICS", "ORDINAL", "OVERLAP", "RED",
     "ROLE_COLOR", "SEQUENTIAL", "SHADE", "SURFACE", "TREAT", "apply_style", "label", "order_of", "save_fig",
-    "style", "LOVE_HANDLES", "love_plot", "smd_dots", "dag_grid", "draw_dag", "box_grid", "grouped_bars",
+    "style", "LOVE_HANDLES", "love_plot", "smd_dots", "dag_grid", "draw_dag", "role_scatter", "box_grid", "dot_grid", "dumbbell", "grouped_bars",
     "heatmap", "heatmap_grid", "metric_grid", "PS_HANDLES", "dist_by_group", "forest", "ps_overlap", "PLOT_FUNCTIONS",
     "list_plots", "plot",
 ]

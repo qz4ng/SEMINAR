@@ -132,7 +132,7 @@ ROLES: Dict[str, dict] = {
         params=dict(g_c1=1.0, b_c1=1.0, g_z=1.5), observed=["C1", "Z"],
         strategies={"none": _S("Không hiệu chỉnh", []), 
                     "C1": _S("{C1}", ["C1"], "đủ để chặn backdoor", valid=True),
-                    "Z": _S("{Z}", ["Z"], "hiệu chỉnh nhầm instrument", valid=True),
+                    "Z": _S("{Z}", ["Z"], "hiệu chỉnh nhầm instrument"),
                     "C1+Z": _S("{C1, Z}", ["C1", "Z"], "thêm instrument", valid=True)},
     ),
     "precision": dict(
@@ -140,7 +140,7 @@ ROLES: Dict[str, dict] = {
         params=dict(g_c1=1.0, b_c1=1.0, b_p=1.5), observed=["C1", "P"],
         strategies={"none": _S("Không hiệu chỉnh", []), 
                     "C1": _S("{C1}", ["C1"], valid=True),
-                    "P": _S("{P}", ["P"], "Hiệu chỉnh nhầm precision", valid=True),
+                    "P": _S("{P}", ["P"], "Hiệu chỉnh nhầm precision"),
                     "C1+P": _S("{C1, P}", ["C1", "P"], "thêm biến chỉ ảnh hưởng Y", valid=True)},
     ),
     "mediator": dict(
@@ -148,7 +148,7 @@ ROLES: Dict[str, dict] = {
         params=dict(g_c1=1.0, b_c1=1.0, tau_d=1.0, a_m=1.0, b_m=1.0), observed=["C1", "M"],
         strategies={"none": _S("Không hiệu chỉnh", []), 
                     "C1": _S("{C1}", ["C1"], "ước lượng hiệu ứng tổng", valid=True),
-                    "M": _S("{M}", ["M"], "chỉ hiệu chỉnh mỗi mediator", valid=True),
+                    "M": _S("{M}", ["M"], "chỉ hiệu chỉnh mỗi mediator"),
                     "C1+M": _S("{C1, M}", ["C1", "M"], "chặn đường qua M -> chỉ còn hiệu ứng trực tiếp")},
     ),
     "collider": dict(
@@ -156,7 +156,7 @@ ROLES: Dict[str, dict] = {
         params=dict(g_c1=1.0, b_c1=1.0, k_a=1.0, k_y=1.0), observed=["C1", "K"],
         strategies={"none": _S("Không hiệu chỉnh", []), 
                     "C1": _S("{C1}", ["C1"], valid=True),
-                    "K": _S("{K}", ["K"], "hiệu chỉnh nhầm collider", valid=True),
+                    "K": _S("{K}", ["K"], "hiệu chỉnh nhầm collider"),
                     "C1+K": _S("{C1, K}", ["C1", "K"], "điều kiện hóa trên collider")},
     ),
     "m_bias": dict(
@@ -165,11 +165,11 @@ ROLES: Dict[str, dict] = {
         strategies={"none": _S("Không hiệu chỉnh", [], "đúng: không có backdoor mở", valid=True),
                     "V1": _S("{V1}", ["V1"], "hiệu chỉnh nhầm V1", valid=True),
                     "V2": _S("{V2}", ["V2"], "hiệu chỉnh nhầm V2", valid=True),
-                    "K0": _S("{K0}", ["K0"], "hiệu chỉnh nhầm collider", valid=True),
+                    "K0": _S("{K0}", ["K0"], "hiệu chỉnh nhầm collider"),
                     "V1+K0": _S("{V1,K0}", ["V1", "K0"], "hiệu chỉnh nhầm V1 + collider", valid=True),
                     "V2+K0": _S("{V2,K0}", ["V2", "K0"], "hiệu chỉnh nhầm V2 + collider", valid=True),
                     "V1+V2": _S("{V1,V2}", ["V1", "V2"], "hiệu chỉnh nhầm V1 + V2", valid=True),                    
-                    "V1+V2+K0": _S("{K0, V1, V2}", ["K0", "V1", "V2"])},
+                    "V1+V2+K0": _S("{K0, V1, V2}", ["K0", "V1", "V2"], valid=True)},
     ),
     "amplification": dict(
         title="Bias amplification (Z -> A là instrument, U ẩn là confounder)", role="instrument + confounder ẩn",

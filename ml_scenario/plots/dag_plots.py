@@ -13,41 +13,41 @@ from matplotlib.patches import FancyArrowPatch
 
 # thư viện từ các module, có thể thay đổi đường dẫn khác
 from .. import config
-from ._base import ( _legend, _subplots, _title)
+from ._base import ( _legend, _ref, _subplots, _title)
 from .theme import (INK, INK_2, INK_3, ROLE_COLOR, SURFACE)
 
 
-# def role_scatter(table: pd.DataFrame, roles: dict, ax=None, title: str = "", x: str = "smd_A", y: str = "corr_XY_A"):
-#     """
-#     Mỗi biến quan sát một chấm: liên quan với A (SMD) và với Y sau khi bỏ A (tương quan riêng); màu = vai trò thật.
+def role_scatter(table: pd.DataFrame, roles: dict, ax=None, title: str = "", x: str = "smd_A", y: str = "corr_XY_A"):
+    """
+    Mỗi biến quan sát một chấm: liên quan với A (SMD) và với Y sau khi bỏ A (tương quan riêng); màu = vai trò thật.
 
-#     Tham số:
-#         table: balance.role_diagnostics (index = tên biến).
-#         roles: {biến: vai trò} từ simulate.role.classify_roles.
-#         x, y: tên hai cột của table làm hoành độ và tung độ.
-#         ax: ô có sẵn để vẽ vào; None thì tạo hình riêng.
-#     Trả về: Figure.
-#     """
-#     own = ax is None
-#     if own:
-#         _, ax = _subplots(figsize=(6.4, 4.4))
-#     ax.grid(axis="x", visible=True)
-#     for v in (-0.1, 0.1):
-#         _ref(ax, v, vertical=True)
-#         _ref(ax, v)
-#     seen = {}
-#     for name, r in table.iterrows():
-#         role = roles.get(name, "nhiễu")
-#         c = ROLE_COLOR.get(role, INK_3)
-#         ax.plot(r[x], r[y], ls="", marker="o", ms=10, mfc=c, mec=SURFACE, mew=1.5, zorder=3)
-#         ax.annotate(name, (r[x], r[y]), xytext=(8, 5), textcoords="offset points", fontsize=8.5, color=INK)
-#         seen[role] = c
-#     ax.set_xlabel("SMD của X giữa A = 1 và A = 0 (liên quan A)")
-#     ax.set_ylabel("tương quan riêng X–Y sau khi bỏ A (liên quan Y)")
-#     ax.set_title(title)
-#     ax.legend(handles=[Line2D([], [], ls="", marker="o", ms=8, mfc=c, mec=SURFACE, label=r) for r, c in seen.items()],
-#               loc="best", fontsize=7.5)
-#     return ax.figure
+    Tham số:
+        table: balance.role_diagnostics (index = tên biến).
+        roles: {biến: vai trò} từ simulate.role.classify_roles.
+        x, y: tên hai cột của table làm hoành độ và tung độ.
+        ax: ô có sẵn để vẽ vào; None thì tạo hình riêng.
+    Trả về: Figure.
+    """
+    own = ax is None
+    if own:
+        _, ax = _subplots(figsize=(6.4, 4.4))
+    ax.grid(axis="x", visible=True)
+    for v in (-0.1, 0.1):
+        _ref(ax, v, vertical=True)
+        _ref(ax, v)
+    seen = {}
+    for name, r in table.iterrows():
+        role = roles.get(name, "nhiễu")
+        c = ROLE_COLOR.get(role, INK_3)
+        ax.plot(r[x], r[y], ls="", marker="o", ms=10, mfc=c, mec=SURFACE, mew=1.5, zorder=3)
+        ax.annotate(name, (r[x], r[y]), xytext=(8, 5), textcoords="offset points", fontsize=8.5, color=INK)
+        seen[role] = c
+    ax.set_xlabel("SMD của X giữa A = 1 và A = 0 (liên quan A)")
+    ax.set_ylabel("tương quan riêng X–Y sau khi bỏ A (liên quan Y)")
+    ax.set_title(title)
+    ax.legend(handles=[Line2D([], [], ls="", marker="o", ms=8, mfc=c, mec=SURFACE, label=r) for r, c in seen.items()],
+              loc="best", fontsize=7.5)
+    return ax.figure
 
 
 def draw_dag(dag: dict, ax=None, title: str = "", show_roles: bool = True):

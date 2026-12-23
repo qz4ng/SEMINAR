@@ -93,12 +93,13 @@ def test_role_valid_sets_are_the_backdoor_sets(name):
 
 def test_role_sets_and_truth_columns():
     assert role.SCENARIOS[1:5] == NEW_ROLES and all(role.truth(s) == 2 for s in role.SCENARIOS)
-    assert sum(len(role.analyses(s)) for s in role.SCENARIOS) == 45
-    assert sum(len(role.learner_sets(s)) for s in role.SCENARIOS) == 27
+    assert sum(len(role.analyses(s)) for s in role.SCENARIOS) == 55          # 45 + 10 tập thêm ở commit 63b39bd
+    assert sum(len(role.learner_sets(s)) for s in role.SCENARIOS) == 37
     assert role.analyses("multiple_confounder")["3-2"] == ["C1", "C2", "C3", "C6", "C7"] and len(role.OMIT_SETS) == 11
     assert {(s, k) for s in role.SCENARIOS for k in role.analyses(s) if role.has_all_causes(s, k)} == {
         ("confounder", "C1"), ("omitted_confounder", "C1+C2"), ("multiple_confounder", "5-5"), ("correlated_confounder", "C1+C2"),
-        ("opposite_confounder", "C1+C2"), ("instrument", "C1+Z"), ("precision", "C1+P"), ("mediator", "C1"), ("collider", "C1")}
+        ("opposite_confounder", "C1+C2"), ("instrument", "C1+Z"), ("precision", "C1+P"), ("mediator", "C1"), ("collider", "C1"),
+        ("m_bias", "V1+V2"), ("m_bias", "V1+V2+K0")}
     df = role.generate("all", 100_000, 0)
     assert role.design(df, "all", "oracle").shape[1] == 1 + 6       # C1, C2, Z, P, V1, V2
     assert (df.Y - df.mu0)[df.A == 0].mean() == pytest.approx(0, abs=0.02)
@@ -136,7 +137,8 @@ def test_role_matches_old_code():
     for name in old.SCENARIOS:
         assert {k: role.params(name)[k] for k in old.BASE_PARAMS} == {**old.BASE_PARAMS, **old.SCENARIOS[name]["params"]}
         assert role.observed(name) == old.SCENARIOS[name]["observed"]
-        assert {k: v["adjust"] for k, v in old.SCENARIOS[name]["strategies"].items()} == role.analyses(name)
+        sets = {k: v["adjust"] for k, v in old.SCENARIOS[name]["strategies"].items()}
+        assert {k: role.analyses(name)[k] for k in sets} == sets          # giữ mọi tập cũ; tập mới được thêm vào
         new = role.generate(name, 300, 11)
         ref = old.RoleSimulation(name).generate(300, seed=11)
         pd.testing.assert_frame_equal(new[ref.columns], ref)

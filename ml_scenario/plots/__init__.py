@@ -25,6 +25,16 @@ Muốn xem gì -> dùng hàm nào
 Hàm có tham số ax vẽ được vào ô có sẵn; không truyền ax thì tự tạo hình riêng kèm chú thích.
 """
 
-from ._base import label, order_of, save_fig, style
+# Thư mục plots/ che mất file ../plots.py cùng tên, nên `from ml_scenario import plots` không còn ra bản cũ.
+# Các notebook chưa chuyển (SO_SANH_*, roles_test) vẫn cần plots.py cũ: nạp file đó và đưa mọi tên của nó ra đây.
+# Notebook dùng bản mới thì import thẳng: from ml_scenario.plots import run_plots as plots
+import importlib.util as _util
+import sys as _sys
+from pathlib import Path as _Path
 
-__all__ = ["label", "order_of", "save_fig", "style"]
+_old_name = __name__.rpartition(".")[0] + "._plots_cu"
+_old_spec = _util.spec_from_file_location(_old_name, _Path(__file__).parent.parent / "plots.py")
+_old = _util.module_from_spec(_old_spec)
+_sys.modules[_old_name] = _old
+_old_spec.loader.exec_module(_old)
+globals().update({k: v for k, v in vars(_old).items() if not k.startswith("__")})
